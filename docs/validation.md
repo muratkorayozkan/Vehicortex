@@ -7,7 +7,7 @@
 - Legacy Camera1 previously returned 1920×1080 NV21 preview buffers; changed buffers are not proof of a current physical frame.
 - The rear camera is powered from the reverse lamp. No continuous image is expected outside reverse. A prior diagnostic preview was associated with delayed OEM reverse view opening.
 
-## Offline implementation status — v0.4.2-dev
+## Offline implementation status — v0.5.0-dev
 
 - [x] Address v0.3.0-dev Android Lint blockers (v0.3.1-dev build and prerelease succeeded).
 - [x] Offline CAN/OBD recorded data analysis, timing, filtering and CSV/TXT reports.
@@ -24,7 +24,7 @@
 - [x] v0.4.1-dev build 13: 54 offline core checks, Android assembleDebug and lintDebug passed; published development APK and SHA-256. On Galaxy A31, verified APK hash; clean reinstall required because successive CI debug signatures differ.
 - [x] Galaxy A31 1024×600 virtual landscape at assumed 240 dpi (available width 682 dp, height 299 dp): v0.4.0-dev showed only two module cards and collapsed both Vision Lab image panels; v0.4.1-dev displayed all six cards and retained nonzero image panels while controls scrolled independently. Synthetic pose +24 px / −16 px / +6° was reproduced.
 - [x] v0.4.1-dev phone camera at 1024×600 simulated display: 1920×1080 NV21, 29.6 FPS observed, 198 frames retained on release, CLOSED FPS 0.0, no active camera clients after release. Native landscape retest confirmed TXT export with CLOSED FPS 0.0 and 171 frames; no Vehicortex crash observed. Display size, density and rotation restored, camera closed.
-- [ ] At the 1024×600/240 dpi virtual profile, Samsung's document picker Save button was outside the visible area; native landscape picker worked. Test on actual head unit and consider a direct Downloads fallback for camera/hardware reports (discovery already supports it).
+- [ ] At the 1024×600/240 dpi virtual profile, Samsung's document picker Save button was outside the visible area; native landscape picker worked. Test on actual head unit and verify the new v0.5.0-dev direct Downloads fallback for camera/hardware reports (discovery already supports it).
 - [x] v0.4.2-dev source: banner-derived adaptive launcher icon and round/density-specific legacy PNG resources; application manifest references both icon variants. Existing package ID, label, signing workflow and functionality unchanged.
 - [x] v0.4.2-dev GitHub Actions: 54 offline core checks, Android assembleDebug and lintDebug succeeded; development APK published.
 - [ ] Verify actual launcher icon appearance and masking on the Galaxy A31 and K2401 head unit in v0.4.2-dev; repeat remaining module/export regressions and verify lifecycle on the actual target.
@@ -43,3 +43,10 @@
 ## Deferred
 
 ESP32 BLE/GATT communication is explicitly deferred. Live CAN/OBD acquisition, verified steering angle mapping, metric/lens calibration on the actual camera, real automatic surround view, multi-camera synchronization, replacing the factory launcher, and firmware integration require additional evidence. No guessed CAN signal maps, actuator control, CAN transmission, OEM UI interception, privileged service calls or firmware editing are implemented.
+
+## v0.5.0-dev bench regression gates
+
+- [x] Offline source: timestamped synthetic recording, strict bounded CSV import, stale/unknown display, stored last session and named illustrative geometry profiles.
+- [x] Offline source: direct Downloads exports for camera, hardware and session reports; camera release before export.
+- [ ] On A31 and K2401: check compact dashboard, scrolling, CSV save/reopen, scrub/stale gap, profile persistence, recording stop on background, and actual Downloads visibility.
+- [ ] Test OEM reverse camera latency and coexistence separately with the parked vehicle. No vehicle-linked telemetry or actuation added.

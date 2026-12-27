@@ -2,6 +2,8 @@ package com.vehicortex.inspector;
 
 import java.io.StringReader;
 import java.util.Random;
+import java.util.Arrays;
+import java.util.ArrayList;
 
 public final class OfflineCoreTest {
     private static int checks;
@@ -83,6 +85,54 @@ public final class OfflineCoreTest {
                 .endsWith("UNCHANGED SAMPLES - signal unverified"),"frozen callback diagnostic");
         expect(CameraDiagnostics.recentChanging(true,4000,3900,3800),"recent changing callback");
         expect(!CameraDiagnostics.recentChanging(false,4000,3900,3800),"closed camera cover");
+        VehicleSession.Profile profile=new VehicleSession.Profile("Egea bench",2.65,1.8,0.8);
+        VehicleSession.Sample zero=new VehicleSession.Sample(0,0.0,800.0,0.0,VehicleSession.Gear.REVERSE);
+        VehicleSession.Sample later=new VehicleSession.Sample(2200,6.0,null,-15.0,VehicleSession.Gear.FORWARD);
+        VehicleSession session=new VehicleSession(profile,Arrays.asList(zero,later));
+        VehicleSession round=VehicleSession.read(new StringReader(session.csv()));
+        expect(round.csv().equals(session.csv()),"session CSV roundtrip");
+        expect(round.profile.name.equals("Egea bench")&&round.profile.width==1.8,"session geometry");
+        expect(round.duration()==2200&&round.latest(2199).timeMs==0,"latest sample binary search");
+        expect(round.fresh(1000).gear==VehicleSession.Gear.REVERSE,"fresh at threshold");
+        expect(round.fresh(1001).speed==null&&round.fresh(1001).gear==VehicleSession.Gear.UNKNOWN,"stale sample unknown");
+        expect(round.fresh(2200).rpm==null&&round.fresh(2200).speed==6,"partial sample remains unknown");
+        expect(round.fresh(-1).angle==null,"negative cursor unknown");
+        expect(zero.guidance()&&later.guidance(),"valid low speed geometry");
+        expect(!round.fresh(1900).guidance(),"stale guidance hidden");
+        expect(!new VehicleSession.Sample(0,11.0,800.0,0.0,VehicleSession.Gear.REVERSE).guidance(),"high speed guidance hidden");
+        expect(!new VehicleSession.Sample(0,0.0,800.0,0.0,VehicleSession.Gear.NEUTRAL).guidance(),"neutral guidance hidden");
+        expect(!new VehicleSession.Sample(0,0.0,800.0,null,VehicleSession.Gear.REVERSE).guidance(),"unknown angle guidance hidden");
+        expect(VehicleSession.demo(1800).csv().equals(VehicleSession.demo(1800).csv()),"deterministic demo");
+        expect(VehicleSession.demo(9000).gear==VehicleSession.Gear.FORWARD&&VehicleSession.demo(14400).gear==VehicleSession.Gear.REVERSE,"demo gear cycle");
+        expect(VehicleSession.Profile.parse(profile.csv()).csv().equals(profile.csv()),"profile roundtrip");
+        for(String bad:new String[]{
+                session.csv().replace("offline session v1","offline session v2"),
+                session.csv().replace("2200,","0,"),
+                session.csv().replace("0,0.0,","1,0.0,"),
+                session.csv().replace("6.0,,","NaN,,"),
+                session.csv().replace("6.0,,","201.0,,"),
+                session.csv().replace("800.0","9001.0"),
+                session.csv().replace("-15.0","46.0"),
+                session.csv().replace("FORWARD","INVALID"),
+                session.csv().replace("2.65","Infinity"),
+                session.csv().replace("Egea bench","=unsafe"),
+                session.csv().replace("2200,","720001,"),
+                session.csv().replace("time_ms","seconds")
+        }){
+            boolean rejected=false;try{VehicleSession.read(new StringReader(bad));}catch(IllegalArgumentException|java.io.IOException e){rejected=true;}
+            expect(rejected,"reject malformed session "+bad.substring(0,Math.min(50,bad.length())));
+        }
+        ArrayList<VehicleSession.Sample> mutable=new ArrayList<>();mutable.add(zero);
+        VehicleSession immutable=new VehicleSession(profile,mutable);mutable.clear();
+        expect(immutable.samples.size()==1,"session defensive copy");
+        StringBuilder oversized=new StringBuilder();
+        for(int i=0;i<=VehicleSession.MAX_CHARS;i++)oversized.append('X');
+        boolean tooBig=false;try{VehicleSession.read(new StringReader(oversized.toString()));}catch(java.io.IOException e){tooBig=true;}
+        expect(tooBig,"bounded session input");
+        StringBuilder tooMany=new StringBuilder(VehicleSession.MAGIC+"\n"+profile.csv()+"\n"+VehicleSession.HEADER+"\n");
+        for(int i=0;i<=VehicleSession.MAX_SAMPLES;i++)tooMany.append(i).append(",,,,UNKNOWN\n");
+        boolean rejectedCount=false;try{VehicleSession.read(new StringReader(tooMany.toString()));}catch(IllegalArgumentException e){rejectedCount=true;}
+        expect(rejectedCount,"bounded sample count");
         System.out.println("PASS: "+checks+" offline core checks");
     }
 }

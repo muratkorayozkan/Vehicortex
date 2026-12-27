@@ -75,6 +75,7 @@ public class CameraProbe extends Activity implements TextureView.SurfaceTextureL
             catch(Exception e){error="Share unavailable. Use Save TXT.";refreshStatus();}
         });
         action(reports,"Save TXT",v->{requested=false;release();ReportFiles.choose(this,82,"Vehicortex-camera.txt","text/plain");});
+        if(android.os.Build.VERSION.SDK_INT>=29)action(reports,"Downloads",v->{requested=false;release();ReportFiles.downloads(this,"Vehicortex-camera",".txt","text/plain",diagnosticReport());});
         texture=new TextureView(this);texture.setSurfaceTextureListener(this);
         previewFrame=new android.widget.FrameLayout(this);
         previewFrame.setBackgroundColor(android.graphics.Color.BLACK);

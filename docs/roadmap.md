@@ -12,6 +12,11 @@ Vehicortex is currently a development laboratory, not a production driving or pa
 | P1 | Production-oriented configurable cockpit/home dashboard, large glanceable widgets, Turkish/English, light/dark, local unit and display preferences | Responsive layout at target screen; simulation remains prominently labeled; driving-relevant views are isolated from diagnostic tools |
 | P1 | Local vehicle/camera profiles and session history with schema validation and explicit import/export/delete | Profile round-trip tests; incompatible profiles and malformed files rejected; sensitive captures remain local by default |
 
+### v0.5.0-dev source progress
+- Implemented direct Downloads for camera/hardware/session exports; device verification pending.
+- Implemented explicitly offline timestamped samples, units, strict bounded CSV, deterministic synthetic scenario and replay freshness gating. Live source validation and measured confidence remain future work.
+- Implemented compact offline cockpit, up to 20 local geometry profiles and one persistent last session with explicit CSV archive. Multi-session history, localization, display preferences and hardware performance gates remain open.
+
 ## Phase 2 — calibrated vision (offline and phone bench)
 
 | Priority | Work item | Acceptance gate |

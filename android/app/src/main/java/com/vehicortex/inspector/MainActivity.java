@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
             Intent intent=new Intent(Intent.ACTION_SEND);intent.setType("text/plain");intent.putExtra(Intent.EXTRA_TEXT,report);
             try{startActivity(Intent.createChooser(intent,"Export hardware report"));}catch(Exception e){Toast.makeText(this,"Use Save JSON",Toast.LENGTH_LONG).show();}
         });
+        if(android.os.Build.VERSION.SDK_INT>=29)addButton(reports,"Downloads",v->{if(!report.isEmpty())ReportFiles.downloads(this,"Vehicortex-hardware",".json","application/json",report);});
         reportPanel.addView(reports);
         output = new TextView(this);output.setTextIsSelectable(true);output.setTextSize(13);output.setPadding(dp(6),dp(6),dp(6),dp(6));
         ScrollView scroll = new ScrollView(this);scroll.setBackgroundColor(0xff132332);scroll.addView(output);

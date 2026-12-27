@@ -1,6 +1,6 @@
 # Vehicortex development laboratory
 
-**0.4.2-dev** extends the Android laboratory for stationary/bench testing. These prototype screens are not a production launcher, a verified vehicle camera or a driving aid.
+**0.5.0-dev** extends the Android laboratory for stationary/bench testing. These prototype screens are not a production launcher, a verified vehicle camera or a driving aid.
 
 The launcher icon uses the top-down vehicle/sensor motif from the project cover ([source SVG](../assets/brand/vehicortex-icon.svg)). Android 8+ uses native adaptive foreground/background layers; older and OEM launchers have density-specific square/round PNG resources. The app label and package ID remain unchanged.
 
@@ -26,7 +26,7 @@ The package ID remains unchanged. GitHub's ephemeral debug signing key may diffe
 | CAN log | Offline classic CAN candump import, ID/bus filter, byte/DLC change counts, timestamp interval statistics, TXT/CSV export, standard OBD-II response candidates |
 | Offline vision | Four-corner projective warp, optional user-measured ground rectangle at nominal 80 px/m, local normalized calibration profile |
 | Historical tiles | Manually enter pixel X/Y/yaw or estimate a small rigid translation and yaw; accumulate only accepted matches; optional ordered sequence stitching; marked history/unknown regions; PNG export |
-| Dashboard simulation | Manual speed/RPM/front-wheel angle, example/adjustable geometry, timed reverse/forward scenario, parking guidance visible only at low simulated speed |
+| Dashboard simulation | Manual/synthetic speed, RPM, front-wheel angle and gear, timestamped CSV recording and replay, local geometry profiles, illustrative guidance gated by speed and data freshness |
 | BLE discovery | Existing user-initiated short scan only. ESP32 integration is deferred |
 
 ### Compact landscape layout
@@ -38,7 +38,8 @@ The observed K2401 head unit reports 1024×600 physical pixels (SDK API 29). The
 1. Open **Offline vision → Demo pair**. This generated synthetic pair has expected offset +24 px, −16 px, +6°. Press **Match pose**, review the candidate, and **Add tile**. Toggle current/history and save the marked composite if desired.
 2. For real offline photographs, use upright images from an identical fixed camera/crop. Tap the four corners of a measured, flat rectangular ground target in TL → TR → BR → BL order. Set both dimensions to 0 for a relative warp, or enter width/depth between 1 and 6 metres. Press **Warp**. Save/load the normalized profile locally; this is not lens calibration and does not establish a verified physical scale.
 3. To stitch a sequence, set the same four-corner profile on a representative photo. Press **Stitch sequence**, choose 2–12 overlapping images named in chronological order (e.g. 001.jpg, 002.jpg). Files are sorted by visible filename; identical/missing names are rejected. The new mosaic stops at the first invalid/uncertain match and never fills unknown areas. The history is explicitly marked NOT LIVE; older tiles are dimmed. The estimator is bounded to small motions, fixed scale and a planar texture. Moving objects, low texture, large motion/rotation, lens distortion and changing camera perspective can invalidate results. Do not use it for live maneuvering.
-4. Open **Dashboard simulation** and run the generated scenario or adjust the three simulated vehicle signals and illustrative geometry manually. These values are not from the Fiat Egea.
+4. Open **Dashboard simulation**. Run the demo or select Manual and adjust signals; Record/Stop rec stores a bounded offline session. Replay or scrub the timeline, export CSV and reopen it. A sample older than 1 s within the replay timeline becomes unknown; guidance is hidden when required data is absent, stale, neutral or above 10 km/h. The sample clock is elapsed milliseconds, not wall-clock time. All values are simulated or imported offline, not from the Fiat Egea.
+5. Save, load or delete up to 20 named geometry profiles. The active profile is stored locally, and each session includes a profile snapshot. The example geometry is not calibrated. The last session is retained locally (maximum 3600 samples / 12 minutes); a new recording or successful import replaces it after confirmation. Export other sessions as CSV; there is no multi-session browser yet. Recording and playback stop when the screen is paused.
 5. Open **CAN log analyser → Sample**. This is generated data, not an Egea CAN ID map.
 
 CAN log format examples:
@@ -53,6 +54,8 @@ Only classic 11/29-bit data frames are supported. Invalid, remote, error and CAN
 
 ### Exporting on a head unit
 
+Camera diagnostics and hardware JSON now also have a **Downloads** button on Android 10+; it releases the camera before exporting. Dashboard sessions support the same location. The system picker remains available for Android 6–9.
+
 Open **Vehicle explorer**, wait for scan completion, save JSON and export vendor APK ZIP through the Android document picker. If unavailable, try **JSON → Downloads** and **APK ZIP → Downloads** on API 29+. Files should appear in `Download/Vehicortex`; actual file manager visibility must be tested. The ZIP includes `discovery.txt`, `discovery.json` and `export-log.txt`. Unreadable APKs are skipped; write errors abort and may leave a partial file. Display text may be truncated, but file exports retain the complete report.
 
 **The repository is public. Never commit raw vehicle captures, private exports, vendor APKs, configuration dumps, camera photos, credentials or signing keys.** Use a private channel to share a diagnostic export.
@@ -64,7 +67,7 @@ The host regression suite uses only Java:
 ```sh
 mkdir -p build/offline-tests
 CORE=app/src/main/java/com/vehicortex/inspector
-javac -d build/offline-tests "$CORE/CanLog.java" "$CORE/VisionMath.java" "$CORE/GroundPlane.java" "$CORE/RigidMotion.java" "$CORE/ParkingGeometry.java" "$CORE/CameraDiagnostics.java" tests/OfflineCoreTest.java
+javac -d build/offline-tests "$CORE/CanLog.java" "$CORE/VisionMath.java" "$CORE/GroundPlane.java" "$CORE/RigidMotion.java" "$CORE/ParkingGeometry.java" "$CORE/CameraDiagnostics.java" "$CORE/VehicleSession.java" tests/OfflineCoreTest.java
 java -cp build/offline-tests com.vehicortex.inspector.OfflineCoreTest
 ```
 
