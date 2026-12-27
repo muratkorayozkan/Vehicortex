@@ -26,7 +26,7 @@
 - [x] v0.4.1-dev phone camera at 1024×600 simulated display: 1920×1080 NV21, 29.6 FPS observed, 198 frames retained on release, CLOSED FPS 0.0, no active camera clients after release. Native landscape retest confirmed TXT export with CLOSED FPS 0.0 and 171 frames; no Vehicortex crash observed. Display size, density and rotation restored, camera closed.
 - [ ] At the 1024×600/240 dpi virtual profile, Samsung's document picker Save button was outside the visible area; native landscape picker worked. Test on actual head unit and consider a direct Downloads fallback for camera/hardware reports (discovery already supports it).
 - [x] v0.4.2-dev source: banner-derived adaptive launcher icon and round/density-specific legacy PNG resources; application manifest references both icon variants. Existing package ID, label, signing workflow and functionality unchanged.
-- [ ] Verify actual launcher icon appearance and masking on the Galaxy A31 and K2401 head unit in v0.4.2-dev; repeat remaining module/export regressions and verify lifecycle on the actual target.
+- [x] v0.4.2-dev GitHub Actions: 54 offline core checks, Android assembleDebug and lintDebug succeeded; development APK published.\n- [ ] Verify actual launcher icon appearance and masking on the Galaxy A31 and K2401 head unit in v0.4.2-dev; repeat remaining module/export regressions and verify lifecycle on the actual target.
 - [ ] Verify Android screen touch/layout, density, actual preview orientation and latency on the K2401 head unit. No production field validation is implied.
 
 ## Next parked hardware tests (ESP32 not required)
