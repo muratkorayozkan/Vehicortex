@@ -1,0 +1,43 @@
+# Vehicortex — development roadmap
+
+Vehicortex is currently a development laboratory, not a production driving or parking aid. The initial hardware is a Fiat Egea with an aftermarket K2401/NWD Allwinner Android head unit (reported SDK 29, 1024×600, density unknown) and Hiworld decoder. The Galaxy A31 (API 31) is the available bench Android device. Continue to preserve the OEM reverse-camera display. ESP32 integration and a persistent APK signing key are deferred by choice.
+
+## Phase 1 — bench-ready foundation (no vehicle required)
+
+| Priority | Work item | Acceptance gate |
+| --- | --- | --- |
+| P0 | Direct Downloads export for camera and hardware diagnostics, safe filenames, export status, optional unified diagnostic bundle | Valid files without depending on the Android document picker; API 29+ and API 23–28 fallback documented; no private export is sent automatically |
+| P0 | Typed, timestamped vehicle-state model with source, units, confidence and freshness; replay/demo provider independent of any live transport | Deterministic replay of a synthetic reverse/speed/steering scenario; missing or stale fields clearly marked unknown; no fabricated live values |
+| P0 | Repeatable Android smoke and lifecycle tests at 1024×600 and phone landscape; performance sampling (frame time, dropped frames, memory, CPU and camera release) | No crashes, bounded resources, no background camera ownership, documented baseline rather than assumed real-time performance |
+| P1 | Production-oriented configurable cockpit/home dashboard, large glanceable widgets, Turkish/English, light/dark, local unit and display preferences | Responsive layout at target screen; simulation remains prominently labeled; driving-relevant views are isolated from diagnostic tools |
+| P1 | Local vehicle/camera profiles and session history with schema validation and explicit import/export/delete | Profile round-trip tests; incompatible profiles and malformed files rejected; sensitive captures remain local by default |
+
+## Phase 2 — calibrated vision (offline and phone bench)
+
+| Priority | Work item | Acceptance gate |
+| --- | --- | --- |
+| P1 | Guided lens calibration from a known checkerboard; image-undistortion and ground-plane calibration workflow (evaluate OpenCV integration) | Quantified reprojection and ground-distance error on held-out measurements; reject poor calibration |
+| P1 | Improve frame registration with multi-scale feature/optical-flow methods and robust outlier rejection; confidence and failure handling | Compare with current bounded rigid matching on generated and separately recorded sequences; report drift, invalid matches and processing time |
+| P1 | Timestamped occupancy/coverage mask, historical-image age visualization, overlay clear/reset on uncertainty or position discontinuity | Unknown or stale regions are visibly distinct; historical imagery never presented as a current camera view |
+| P2 | Optional local object/obstacle highlighting as a research experiment | Evaluate precision/recall, latency and false negatives on labeled sequences; no safety claim, distance guarantee or automatic vehicle actuation |
+| P2 | Benchmark CPU/OpenGL ES/native vision alternatives on available devices | Choose implementation using measured throughput, thermal behavior and memory at test resolutions; do not assume GPU improves performance |
+
+## Phase 3 — parked target-hardware validation and telemetry
+
+| Priority | Work item | Dependency / acceptance gate |
+| --- | --- | --- |
+| P0 | Validate camera resource ownership and fallback on K2401 with OEM reverse view | Independent stationary trials; no delayed or blocked OEM view. Stop if coexistence fails. Real camera power remains reverse-lamp dependent until separately addressed |
+| P0 | Discover verified read-only Hiworld/NWD vehicle data path | Capture and corroborate source, signal, unit, timing and validity; no guessed proprietary CAN map or transmission |
+| P1 | Verify reverse status, speed, direction and steering angle if available | Independent reference measurements, explicit missing-data and stale-state behavior; steering-guidance unavailable until verified |
+| P1 | Calibrate actual physical camera and ground plane; test stationary and controlled parked-area sequences | Quantified error, drift, view coverage and latency; retain OEM camera and clear limitations |
+| P1 | Vehicle-specific parking-path overlay based on validated front-wheel angle, wheelbase and camera calibration | Compare with measured trajectory in controlled testing; no overlay when required input is stale, unknown or uncalibrated |
+| P2 | Read-only diagnostics and drive/session summaries | Only verified signals, local storage, explicit consent for export; no DTC clearing, commands or actuation |
+
+## Phase 4 — optional expansion (after evidence)
+
+- Optional standalone launcher mode/Android Auto-style *functionality* with original Vehicortex interface, without replacing or intercepting factory reverse-camera mechanisms.
+- Multiple cameras with per-camera calibration, synchronization, seam blending and missing-camera behavior.
+- ESP32 transport, if resumed, as an interchangeable read-only data provider; no guessed signal mapping or actuator commands.
+- Persistent private APK signing key and secure backup, when the owner elects to configure it; no credentials or signing files in the public repository.
+
+Prioritize Phase 1 and Phase 2 work while the vehicle is unavailable. Actual camera/CAN integration is gated by vehicle validation, not by synthetic test success. Never transmit raw vehicle captures, vendor APKs or device identifiers to the public repository.
