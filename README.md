@@ -1,5 +1,9 @@
 # Vehicortex
 
+![Vehicortex — automotive intelligence platform](assets/brand/vehicortex-cover.svg)
+
+![Status](https://img.shields.io/badge/status-research%20%26%20development-blue) ![Target](https://img.shields.io/badge/target-Android-3DDC84) ![Vision](https://img.shields.io/badge/vision-OpenCV-5C3EE8) ![Connectivity](https://img.shields.io/badge/connectivity-CAN%20%7C%20BLE-087E8B)
+
 **The intelligence behind your vehicle.**
 
 Vehicortex is an automotive intelligence platform in development for aftermarket Android head units, combining infotainment, computer vision, and vehicle connectivity.
