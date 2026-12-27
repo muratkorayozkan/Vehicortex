@@ -1,0 +1,31 @@
+name: Inventory historical release notes
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release-notes-backfill.yml'
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: List published releases and historical source commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh api --paginate 'repos/${{ github.repository }}/releases?per_page=100' --jq '.[] | {tag: .tag_name, title: .name, draft: .draft, prerelease: .prerelease, published: .published_at, body: .body, assets: [.assets[].name], url: .html_url}' | tee /tmp/release-inventory.jsonl
+          while IFS= read -r row; do
+            tag="$(jq -r .tag <<< "$row")"
+            if git rev-parse --verify "$tag^{commit}" >/dev/null 2>&1; then
+              printf 'TAG %s %s\n' "$tag" "$(git rev-parse "$tag^{commit}")"
+            else
+              printf 'MISSING TAG %s\n' "$tag"
+            fi
+          done < /tmp/release-inventory.jsonl
+          git log --format='HISTORY %H %s' --no-merges --max-count=150
