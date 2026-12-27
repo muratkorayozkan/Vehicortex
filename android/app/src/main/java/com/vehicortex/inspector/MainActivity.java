@@ -23,7 +23,9 @@ public class MainActivity extends Activity {
         Button share = new Button(this); share.setText("Share JSON report");
         output = new TextView(this); output.setTextIsSelectable(true);
         ScrollView scroll = new ScrollView(this); scroll.addView(output);
-        layout.addView(scan); layout.addView(share);
+        Button preview = new Button(this); preview.setText("Camera1 preview (parked only)");
+        preview.setOnClickListener(v -> startActivity(new Intent(this,CameraProbe.class)));
+        layout.addView(scan); layout.addView(share); layout.addView(preview);
         layout.addView(scroll, new LinearLayout.LayoutParams(-1,0,1));
         setContentView(layout);
         scan.setOnClickListener(v -> refresh());
@@ -37,7 +39,7 @@ public class MainActivity extends Activity {
     private void refresh() {
         JSONObject root = new JSONObject();
         try {
-            root.put("schema_version",1);
+            root.put("schema_version",2);
             root.put("manufacturer",Build.MANUFACTURER);
             root.put("model",Build.MODEL);
             root.put("device",Build.DEVICE);
@@ -62,6 +64,18 @@ public class MainActivity extends Activity {
                     CameraCharacteristics cc = cm.getCameraCharacteristics(id);
                     c.put("lens_facing",cc.get(CameraCharacteristics.LENS_FACING));
                     c.put("hardware_level",cc.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL));
+                    android.hardware.camera2.params.StreamConfigurationMap map = cc.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+                    if(map!=null) {
+                        JSONArray sizes=new JSONArray();
+                        android.util.Size[] supported=map.getOutputSizes(android.graphics.ImageFormat.YUV_420_888);
+                        if(supported!=null) for(android.util.Size size:supported) sizes.put(size.toString());
+                        c.put("yuv_sizes",sizes);
+                        c.put("formats",new JSONArray(map.getOutputFormats()));
+                    }
+                    JSONArray fps=new JSONArray();
+                    android.util.Range<Integer>[] ranges=cc.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
+                    if(ranges!=null) for(android.util.Range<Integer> range:ranges) fps.put(range.toString());
+                    c.put("fps_ranges",fps);
                     cameras.put(c);
                 }
                 root.put("camera2_status","enumerated_not_opened");
@@ -80,6 +94,25 @@ public class MainActivity extends Activity {
                 root.put("usb_status","enumerated_not_opened");
             } catch(Exception e) { root.put("usb_status",e.getClass().getSimpleName()); }
             root.put("usb",usb);
+            root.put("kernel",System.getProperty("os.version"));
+            JSONArray apps=new JSONArray();
+            android.content.pm.PackageManager pm=getPackageManager();
+            for(android.content.pm.PackageInfo info:pm.getInstalledPackages(android.content.pm.PackageManager.GET_SERVICES)) {
+                if(info.applicationInfo==null || (info.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM)==0) continue;
+                JSONObject app=new JSONObject();
+                app.put("package",info.packageName);
+                app.put("version",info.versionName);
+                JSONArray services=new JSONArray();
+                if(info.services!=null) for(android.content.pm.ServiceInfo service:info.services) {
+                    JSONObject entry=new JSONObject();
+                    entry.put("name",service.name); entry.put("exported",service.exported); entry.put("permission",service.permission);
+                    services.put(entry);
+                }
+                app.put("services",services); apps.put(app);
+            }
+            root.put("visible_system_apps",apps);
+            root.put("package_visibility","May be restricted by Android");
+            root.put("camera1_count",android.hardware.Camera.getNumberOfCameras());
             report = root.toString(2);
         } catch(Exception e) { report = "{\"error\":\"report_generation_failed\"}"; }
         output.setText(report);
