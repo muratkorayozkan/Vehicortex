@@ -48,5 +48,6 @@ ESP32 BLE/GATT communication is explicitly deferred. Live CAN/OBD acquisition, v
 
 - [x] Offline source: timestamped synthetic recording, strict bounded CSV import, stale/unknown display, stored last session and named illustrative geometry profiles.
 - [x] Offline source: direct Downloads exports for camera, hardware and session reports; camera release before export.
+- [x] GitHub Actions run 52151044707: 84 offline core checks, assembleDebug and lintDebug passed; development APK published ([release](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.5.0-dev-52151044707-1)).
 - [ ] On A31 and K2401: check compact dashboard, scrolling, CSV save/reopen, scrub/stale gap, profile persistence, recording stop on background, and actual Downloads visibility.
 - [ ] Test OEM reverse camera latency and coexistence separately with the parked vehicle. No vehicle-linked telemetry or actuation added.
