@@ -25,7 +25,7 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this); scroll.addView(output);
         Button preview = new Button(this); preview.setText("Camera1 preview (parked only)");
         preview.setOnClickListener(v -> startActivity(new Intent(this,CameraProbe.class)));
-        layout.addView(scan); layout.addView(share); layout.addView(preview);
+        Button vehicle = new Button(this); vehicle.setText("Vehicle Data Explorer"); vehicle.setOnClickListener(v -> startActivity(new Intent(this,VehicleExplorer.class))); layout.addView(scan); layout.addView(share); layout.addView(preview); layout.addView(vehicle);
         layout.addView(scroll, new LinearLayout.LayoutParams(-1,0,1));
         setContentView(layout);
         scan.setOnClickListener(v -> refresh());
