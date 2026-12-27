@@ -2,7 +2,7 @@
 
 ![Vehicortex — automotive intelligence platform](assets/brand/vehicortex-cover.svg)
 
-![Status](https://img.shields.io/badge/status-research%20%26%20development-blue) ![Target](https://img.shields.io/badge/target-Android-3DDC84) ![Vision](https://img.shields.io/badge/vision-OpenCV-5C3EE8) ![Connectivity](https://img.shields.io/badge/connectivity-CAN%20%7C%20BLE-087E8B)
+![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-lightgrey) ![Status](https://img.shields.io/badge/status-research%20%26%20development-blue) ![Target](https://img.shields.io/badge/target-Android-3DDC84) ![Vision](https://img.shields.io/badge/vision-OpenCV-5C3EE8) ![Connectivity](https://img.shields.io/badge/connectivity-CAN%20%7C%20BLE-087E8B)
 
 **The intelligence behind your vehicle.**
 
@@ -64,4 +64,6 @@ Historical camera imagery is not a live view. Unobserved and stale regions must 
 
 ## License
 
-License selection is pending. No open-source license has been granted yet.
+Copyright (c) 2026 Murat Koray Özkan. All rights reserved.
+
+Vehicortex is proprietary software. No open-source license is granted. Third-party components remain subject to their respective licenses. See [LICENSE](LICENSE) for details.
