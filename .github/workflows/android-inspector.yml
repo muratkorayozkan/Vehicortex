@@ -14,6 +14,41 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Resolve version and release notes
+        id: release
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -nE "s/.*versionName '([^']+)'.*/\1/p" android/app/build.gradle)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]; then
+            echo "::error::Invalid or missing Android versionName"
+            exit 1
+          fi
+          notes="docs/releases/${version}.md"
+          if [[ ! -s "$notes" ]] || ! grep -q '[^[:space:]]' "$notes"; then
+            echo "::error::Missing version-specific release notes: $notes"
+            exit 1
+          fi
+          echo "APK_VERSION=$version" >> "$GITHUB_ENV"
+          echo "RELEASE_NOTES=$notes" >> "$GITHUB_ENV"
+          # Workflow and documentation edits run CI but do not publish another APK.
+          publish=false
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            publish=true
+          elif [[ -n "$BEFORE_SHA" && ! "$BEFORE_SHA" =~ ^0+$ ]]; then
+            if git diff --quiet "$BEFORE_SHA" "$GITHUB_SHA" -- android/ ':(exclude)android/README.md'; then
+              echo "No Android source changes; verification only."
+            else
+              diff_status=$?
+              [[ "$diff_status" == 1 ]] || exit "$diff_status"
+              publish=true
+            fi
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -30,7 +65,8 @@ jobs:
           mkdir -p build/offline-tests
           CORE=app/src/main/java/com/vehicortex/inspector
           javac -d build/offline-tests "$CORE/CanLog.java" "$CORE/VisionMath.java" "$CORE/GroundPlane.java" "$CORE/RigidMotion.java" "$CORE/ParkingGeometry.java" "$CORE/CameraDiagnostics.java" "$CORE/VehicleSession.java" tests/OfflineCoreTest.java
-          java -cp build/offline-tests com.vehicortex.inspector.OfflineCoreTest
+          set -o pipefail
+          java -cp build/offline-tests com.vehicortex.inspector.OfflineCoreTest | tee "$RUNNER_TEMP/vehicortex-offline-tests.txt"
       - name: Build and lint
         working-directory: android
         run: gradle --no-daemon :app:assembleDebug :app:lintDebug
@@ -47,11 +83,21 @@ jobs:
       - name: Prepare APK
         run: |
           mkdir -p dist
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist/Vehicortex-Inspector-0.5.0-dev.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk "dist/Vehicortex-Inspector-${APK_VERSION}.apk"
           cd dist
           sha256sum *.apk > SHA256SUMS.txt
+      - name: Assemble release description
+        shell: bash
+        run: |
+          {
+            cat "$RELEASE_NOTES"
+            printf '\n\n## Automated build verification\n\n'
+            grep -E '^PASS: [0-9]+ offline core checks$' "$RUNNER_TEMP/vehicortex-offline-tests.txt"
+            printf '\n- Android debug build and lint passed.\n- Debug APK for parked testing only.\n'
+          } > "$RUNNER_TEMP/vehicortex-release-notes.md"
       - name: Publish development prerelease
+        if: steps.release.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "inspector-v0.5.0-dev-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" dist/* --target "$GITHUB_SHA" --prerelease --title "Inspector 0.5.0-dev (build ${GITHUB_RUN_NUMBER})" --notes "Debug APK for parked head-unit testing only. Not a production release."
+          gh release create "inspector-v${APK_VERSION}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" dist/* --target "$GITHUB_SHA" --prerelease --title "Inspector ${APK_VERSION} (build ${GITHUB_RUN_NUMBER})" --notes-file "$RUNNER_TEMP/vehicortex-release-notes.md"

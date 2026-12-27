@@ -16,6 +16,7 @@ Research and development. The Android development laboratory (0.5.0-dev source) 
 - [Vehicle validation checklist](docs/validation.md)
 - [Prioritized development roadmap](docs/roadmap.md)
 - [Development prereleases](https://github.com/muratkorayozkan/Vehicortex/releases)
+- [Version-by-version release notes](docs/releases/)
 
 ## Planned features
 
