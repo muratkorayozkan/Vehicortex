@@ -16,13 +16,14 @@ import java.util.ArrayList;
 
 public class VehicleExplorer extends Activity {
     private TextView output;
-    private String inventory="";
+    private String inventory="",inventoryPreview="";
     private final StringBuilder events=new StringBuilder();
     private boolean registered;
     private final ArrayList<ApplicationInfo> vendors=new ArrayList<>();
     private JSONArray packages=new JSONArray();
     private CheckBox all;
-    private boolean exporting;
+    private Button scanButton;
+    private boolean exporting,scanning;
     private final BroadcastReceiver receiver=new BroadcastReceiver(){
         @Override public void onReceive(Context c, Intent i){
             record("broadcast "+i.getAction());
@@ -31,7 +32,7 @@ public class VehicleExplorer extends Activity {
     private void record(String s){
         if(events.length()>16000) events.delete(0,8000);
         events.append(System.currentTimeMillis()).append(" ").append(s).append('\n');
-        output.setText(events+"\n"+inventory);
+        output.setText(events+"\n"+inventoryPreview);
     }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
@@ -39,7 +40,7 @@ public class VehicleExplorer extends Activity {
         TextView title=new TextView(this); title.setText("Vehicle Data Explorer — read-only; raw CAN unavailable");
         l.addView(title);
         all=new CheckBox(this); all.setText("Include all visible system packages"); l.addView(all); all.setOnCheckedChangeListener((v,c)->scan());
-        Button scan=new Button(this); scan.setText("Scan visible vendor packages"); l.addView(scan);
+        scanButton=new Button(this); scanButton.setText("Scan visible vendor packages"); l.addView(scanButton);
         Button share=new Button(this); share.setText("Share discovery report"); l.addView(share);
         LinearLayout buttons=new LinearLayout(this); l.addView(buttons);
         for(int mode=1;mode<=3;mode++){final int m=mode; Button bsave=new Button(this); bsave.setText(mode==1?"Save TXT":mode==2?"Save JSON":"Export APK ZIP"); buttons.addView(bsave,new LinearLayout.LayoutParams(0,-2,1)); bsave.setOnClickListener(v->choose(m));}
@@ -51,21 +52,27 @@ public class VehicleExplorer extends Activity {
         output=new TextView(this); output.setTextIsSelectable(true);
         ScrollView scroll=new ScrollView(this); scroll.addView(output); l.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(l);
-        scan.setOnClickListener(v->scan());
-        share.setOnClickListener(v->{if(events.length()+inventory.length()>50000){record("Large report: use Save TXT or Save JSON");return;}Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,events+"\n"+inventory);try{startActivity(Intent.createChooser(i,"Share vehicle discovery"));}catch(Exception e){record("Share unavailable; use Save TXT or Save JSON");}});
+        scanButton.setOnClickListener(v->scan());
+        share.setOnClickListener(v->{if(scanning){record("Wait for package scan");return;}if(events.length()+inventory.length()>50000){record("Large report: use Save TXT or Save JSON");return;}Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,events+"\n"+inventory);try{startActivity(Intent.createChooser(i,"Share vehicle discovery"));}catch(Exception e){record("Share unavailable; use Save TXT or Save JSON");}});
         scan();
     }
     private void scan(){
+        if(scanning)return;
+        scanning=true;all.setEnabled(false);scanButton.setEnabled(false);record("Scanning visible packages in background");
+        final boolean includeAll=all.isChecked();
+        new Thread(()->{
         StringBuilder s=new StringBuilder("Visible vendor/system package metadata; no service calls\n");
-        vendors.clear(); packages=new JSONArray();
+        ArrayList<ApplicationInfo> found=new ArrayList<>();JSONArray metadata=new JSONArray();
+        String error=null;
+        try{
         PackageManager pm=getPackageManager();
         int flags=PackageManager.GET_SERVICES|PackageManager.GET_RECEIVERS|PackageManager.GET_ACTIVITIES|PackageManager.GET_PERMISSIONS;
         for(PackageInfo p:pm.getInstalledPackages(flags)){
             String n=p.packageName.toLowerCase(Locale.ROOT);
             boolean system=p.applicationInfo!=null&&(p.applicationInfo.flags&ApplicationInfo.FLAG_SYSTEM)!=0;
             boolean vendor=n.contains("nwd")||n.contains("softwinner")||n.contains("allwinner")||n.contains("canbus")||n.contains("hiworld")||n.contains("canbox")||n.equals("com.android.launcher");
-            if(!vendor&&!(all.isChecked()&&system))continue;
-            if(vendor&&p.applicationInfo!=null)vendors.add(p.applicationInfo);
+            if(!vendor&&!(includeAll&&system))continue;
+            if(vendor&&p.applicationInfo!=null)found.add(p.applicationInfo);
             int offset=s.length();
             s.append("\n").append(p.packageName).append(" ").append(p.versionName).append('\n');
             if(p.applicationInfo!=null){s.append(" apk ").append(p.applicationInfo.sourceDir).append("\n native ").append(p.applicationInfo.nativeLibraryDir).append("\n"); if(p.applicationInfo.splitSourceDirs!=null)for(String split:p.applicationInfo.splitSourceDirs)s.append(" split ").append(split).append("\n");}
@@ -73,11 +80,35 @@ public class VehicleExplorer extends Activity {
             if(p.receivers!=null)for(ActivityInfo x:p.receivers)s.append(" receiver ").append(x.name).append(" exported=").append(x.exported).append(" permission=").append(x.permission).append('\n');
             if(p.activities!=null)for(ActivityInfo x:p.activities)if(x.exported)s.append(" activity ").append(x.name).append(" permission=").append(x.permission).append('\n');
             if(p.requestedPermissions!=null)for(String x:p.requestedPermissions)if(!x.startsWith("android.permission."))s.append(" requested ").append(x).append('\n');
-            try{JSONObject j=new JSONObject(); j.put("package",p.packageName); j.put("version",p.versionName); j.put("metadata",s.substring(offset)); packages.put(j);}catch(JSONException ignored){}
+            try{
+                JSONObject j=new JSONObject();j.put("package",p.packageName);j.put("version",p.versionName);j.put("vendor_match",vendor);j.put("system",system);
+                if(p.applicationInfo!=null){
+                    j.put("base_apk",p.applicationInfo.sourceDir);j.put("native_library_dir",p.applicationInfo.nativeLibraryDir);
+                    j.put("split_apks",p.applicationInfo.splitSourceDirs==null?new JSONArray():new JSONArray(java.util.Arrays.asList(p.applicationInfo.splitSourceDirs)));
+                }
+                JSONArray services=new JSONArray(),receivers=new JSONArray(),activities=new JSONArray();
+                if(p.services!=null)for(ServiceInfo c:p.services)services.put(component(c.name,c.exported,c.permission));
+                if(p.receivers!=null)for(ActivityInfo c:p.receivers)receivers.put(component(c.name,c.exported,c.permission));
+                if(p.activities!=null)for(ActivityInfo c:p.activities)activities.put(component(c.name,c.exported,c.permission));
+                j.put("services",services);j.put("receivers",receivers);j.put("activities",activities);j.put("metadata",s.substring(offset));metadata.put(j);
+            }catch(JSONException ignored){}
         }
-        inventory=s.toString(); record("Package scan complete; visibility may be restricted");
+        }catch(Exception e){error=e.getClass().getSimpleName();}
+        final String failure=error;final String report=s.toString();
+        runOnUiThread(()->{
+            if(isDestroyed()||isFinishing())return;scanning=false;all.setEnabled(true);scanButton.setEnabled(true);
+            if(failure!=null){record("Package scan failed: "+failure);return;}
+            vendors.clear();vendors.addAll(found);packages=metadata;inventory=report;
+            inventoryPreview=inventory.length()>30000?inventory.substring(0,30000)+"\n[Display truncated; saved TXT / JSON / ZIP retains the full inventory]":inventory;
+            record("Package scan complete; visibility may be restricted");
+        });
+        },"vendor-inventory").start();
+    }
+    private static JSONObject component(String name,boolean exported,String permission)throws JSONException{
+        JSONObject j=new JSONObject();j.put("name",name);j.put("exported",exported);j.put("permission",permission==null?JSONObject.NULL:permission);return j;
     }
     private void choose(int mode){
+        if(scanning||inventory.isEmpty()){record("Wait for a completed package scan");return;}
         if(exporting){record("Export already running");return;}
         Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -91,12 +122,13 @@ public class VehicleExplorer extends Activity {
         export(request,data.getData());
     }
     private void export(int request,Uri destination){
+        if(scanning||inventory.isEmpty()){record("Wait for a completed package scan");return;}
         if(exporting){record("Export already running");return;}
         if(destination==null&&Build.VERSION.SDK_INT<29){record("Downloads fallback requires Android 10+");return;}
         final String report=events+"\n"+inventory;
         final ArrayList<ApplicationInfo> apps=new ArrayList<>(vendors);
         String json;
-        try{JSONObject j=new JSONObject();j.put("schema_version",2);j.put("events",events.toString());j.put("packages",packages);json=j.toString(2);}catch(JSONException e){record("JSON error");return;}
+        try{JSONObject j=new JSONObject();j.put("schema_version",3);j.put("events",events.toString());j.put("packages",packages);json=j.toString(2);}catch(JSONException e){record("JSON error");return;}
         final String jsonPayload=json; final String payload=request==102?json:report;
         exporting=true;record("Export started");
         new Thread(()->{

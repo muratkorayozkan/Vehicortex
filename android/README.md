@@ -1,31 +1,41 @@
 # Vehicortex development laboratory
 
-**0.3.1-dev** extends the existing Android hardware inspector. All screens are development tools for stationary/bench testing, not a production launcher or driving aid.
+**0.4.0-dev** extends the Android laboratory for stationary/bench testing. These prototype screens are not a production launcher, a verified vehicle camera or a driving aid.
 
-## Build
+## Build and distribution
 
-Use JDK 17, Android SDK 35, and Gradle 8.9:
+JDK 17, Android SDK 35, Gradle 8.9:
 
 ```sh
 gradle :app:assembleDebug :app:lintDebug
 ```
 
-The manual **Android Inspector** workflow runs offline core regression tests, compiles/lints the APK and publishes a debug prerelease with its SHA-256. No Actions artifact is uploaded. The package ID is unchanged. GitHub's ephemeral debug signing key may differ between workflow runs; back up existing reports before removing an older installation if Android rejects an update due to signature mismatch.
+The Android Inspector workflow runs on Android source changes pushed to main or on manual request. It executes JVM regression tests, builds and lints the debug APK, and publishes a development prerelease plus SHA-256. If lint fails, the full text report is printed and no APK is published. There is no Actions artifact upload.
+
+The package ID remains unchanged. GitHub's ephemeral debug signing key may differ between workflow runs; back up existing reports and any locally saved calibration profile settings before deleting an old installation if Android rejects an update due to signature mismatch.
 
 ## Modules
 
-| Screen | What works without the car |
+| Screen | Functionality |
 | --- | --- |
-| Hardware report | Enumerate Android hardware, camera metadata and visible system packages, save JSON |
-| Vehicle explorer | Inspect visible vendor packages, log foreground key/system events; save TXT, JSON or accessible vendor APK ZIP |
-| Camera probe | Manually start Camera1 ID 0; capture diagnostics, release on focus loss/pause or after a 20-second session. No background reopen |
-| CAN log | Import classic CAN candump text, filter by ID/bus, count payload and byte changes, read standard OBD-II single-frame response candidates. No live CAN or diagnostic requests |
-| Offline BEV | Import an upright photo, select four ground-plane points, create a perspective warp, save PNG. No metric/lens calibration |
-| Historical tiles | Add warped images at manually entered pixel X/Y/yaw. Optional bounded translation-only estimation between similar warps; user must review and apply. Older tiles dimmed, unknown areas gridded. No live data or automatic vehicle tracking |
-| Dashboard demo | Interactive simulated speed, engine RPM and front-wheel angle; illustrative steering path, not calibrated to a vehicle |
-| BLE discovery | User-initiated 10-second foreground scan of BLE advertisements, no pairing, connections, data writes, or commands |
+| Hardware report | Background enumeration of Android hardware, camera metadata and visible packages; full JSON save |
+| Vehicle explorer | Background vendor inventory, structured JSON service/receiver/activity metadata, foreground key/system events, TXT/JSON/vendor APK ZIP export |
+| Camera probe | Manually start Camera1 ID 0; diagnostics and release on focus loss/pause or after 20 seconds; no background reopen |
+| CAN log | Offline classic CAN candump import, ID/bus filter, byte/DLC change counts, timestamp interval statistics, TXT/CSV export, standard OBD-II response candidates |
+| Offline vision | Four-corner projective warp, optional user-measured ground rectangle at nominal 80 px/m, local normalized calibration profile |
+| Historical tiles | Manually enter pixel X/Y/yaw or estimate a small rigid translation and yaw; accumulate only accepted matches; optional ordered sequence stitching; marked history/unknown regions; PNG export |
+| Dashboard simulation | Manual speed/RPM/front-wheel angle, example/adjustable geometry, timed reverse/forward scenario, parking guidance visible only at low simulated speed |
+| BLE discovery | Existing user-initiated short scan only. ESP32 integration is deferred |
 
-CAN log format examples (generated test data):
+### Try it without a vehicle
+
+1. Open **Offline vision → Demo pair**. This generated synthetic pair has expected offset +24 px, −16 px, +6°. Press **Match pose**, review the candidate, and **Add tile**. Toggle current/history and save the marked composite if desired.
+2. For real offline photographs, use upright images from an identical fixed camera/crop. Tap the four corners of a measured, flat rectangular ground target in TL → TR → BR → BL order. Set both dimensions to 0 for a relative warp, or enter width/depth between 1 and 6 metres. Press **Warp**. Save/load the normalized profile locally; this is not lens calibration and does not establish a verified physical scale.
+3. To stitch a sequence, set the same four-corner profile on a representative photo. Press **Stitch sequence**, choose 2–12 overlapping images named in chronological order (e.g. 001.jpg, 002.jpg). Files are sorted by visible filename; identical/missing names are rejected. The new mosaic stops at the first invalid/uncertain match and never fills unknown areas. The history is explicitly marked NOT LIVE; older tiles are dimmed. The estimator is bounded to small motions, fixed scale and a planar texture. Moving objects, low texture, large motion/rotation, lens distortion and changing camera perspective can invalidate results. Do not use it for live maneuvering.
+4. Open **Dashboard simulation** and run the generated scenario or adjust the three simulated vehicle signals and illustrative geometry manually. These values are not from the Fiat Egea.
+5. Open **CAN log analyser → Sample**. This is generated data, not an Egea CAN ID map.
+
+CAN log format examples:
 
 ```text
 (0.000) can0 123#00010203
@@ -33,27 +43,25 @@ CAN log format examples (generated test data):
 (0.200) can0 7E8#04410C0FA0000000
 ```
 
-Only classic 11/29-bit data frames are supported. Invalid, remote, error and CAN FD frames are skipped. Import is bounded to 100,000 lines, 16 Mi characters, 2,048 IDs and a 200-frame recent window. OBD candidates are parsed only from standard 11-bit response IDs 7E8–7EF with valid single-frame positive response format. These are recorded data, not real-time telemetry.
+Only classic 11/29-bit data frames are supported. Invalid, remote, error and CAN FD frames are skipped. Import is bounded to 100,000 lines, 16 Mi characters, 2,048 IDs and a 200-frame recent window. No transmission or live CAN/OBD access occurs. Timing statistics depend on the log timestamps; non-monotonic timestamps are counted. OBD candidates are parsed only from standard 11-bit response IDs 7E8–7EF with valid single-frame positive response format. No unidentified signal is mapped to vehicle speed or steering.
 
-### Exporting on the head unit
+### Exporting on a head unit
 
-1. Open **Vehicle explorer** and scan visible vendor packages.
-2. Save JSON and export APK ZIP through the Android document picker.
-3. If the firmware lacks a working document picker/share sheet, try **JSON → Downloads** and **APK ZIP → Downloads** (Android API 29+). Files should appear in `Download/Vehicortex`; actual vendor file manager visibility must be tested.
-4. The ZIP includes `discovery.txt`, `discovery.json` and `export-log.txt`. Unreadable APKs are skipped; a write error aborts the export and reports a possible partial file. No root access is attempted.
-5. Keep reports and proprietary vendor APKs private; do not commit them to GitHub.
+Open **Vehicle explorer**, wait for scan completion, save JSON and export vendor APK ZIP through the Android document picker. If unavailable, try **JSON → Downloads** and **APK ZIP → Downloads** on API 29+. Files should appear in `Download/Vehicortex`; actual file manager visibility must be tested. The ZIP includes `discovery.txt`, `discovery.json` and `export-log.txt`. Unreadable APKs are skipped; write errors abort and may leave a partial file. Display text may be truncated, but file exports retain the complete report.
+
+**The repository is public. Never commit raw vehicle captures, private exports, vendor APKs, configuration dumps, camera photos, credentials or signing keys.** Use a private channel to share a diagnostic export.
 
 ## Verification and limitations
 
-The desktop regression test uses only Java:
+The host regression suite uses only Java:
 
 ```sh
 mkdir -p build/offline-tests
 CORE=app/src/main/java/com/vehicortex/inspector
-javac -d build/offline-tests "$CORE/CanLog.java" "$CORE/VisionMath.java" tests/OfflineCoreTest.java
+javac -d build/offline-tests "$CORE/CanLog.java" "$CORE/VisionMath.java" "$CORE/GroundPlane.java" "$CORE/RigidMotion.java" "$CORE/ParkingGeometry.java" tests/OfflineCoreTest.java
 java -cp build/offline-tests com.vehicortex.inspector.OfflineCoreTest
 ```
 
-The native Android UI, lint, APK installation, vehicle compatibility and firmware-specific storage still require validation. BLE permissions on Android 6–11 require the legacy location permission for scanning; Vehicortex does not collect location. On newer Android versions the app requests Nearby Devices permission. No background BLE scan is performed.
+The app bounds source photo resolution to 1,600 px, output tiles to 480 px per side, history to 12 tiles, and live diagnostic report display size. Package/hardware enumeration, file IO and rigid matching run off the UI thread; historical PNG export is bounded to 960×960. Host timing is not representative of an Allwinner head unit. Android UI/device/runtime, OEM camera coexistence and actual latency still need validation.
 
-Preserve the OEM reverse-camera interface. Do not open the diagnostic camera while maneuvering or rely on its timing. The vendor camera HAL can still contend for the camera even with foreground-only probes. If reverse display response slows, stop the probe and do not use it during reverse transitions.
+Preserve the original reverse-camera interface. Do not open the diagnostic camera while maneuvering or rely on its timing. If the OEM reverse display response slows, stop the probe; simultaneous use remains unverified. See [vehicle validation](../docs/validation.md).

@@ -44,6 +44,11 @@ final class CanLog {
         int count, lengthChanges, payloadChanges;
         final int[] byteChanges=new int[8];
         byte[] last;
+        double firstTime=Double.NaN,lastTime=Double.NaN,intervalSum,minInterval=Double.POSITIVE_INFINITY,maxInterval;
+        int intervals,nonMonotonic;
+        String intervalSummary(){
+            return intervals==0?"n/a":String.format(Locale.ROOT,"%.2f / %.2f / %.2f",(intervalSum/intervals)*1000,minInterval*1000,maxInterval*1000);
+        }
         void add(Frame f){
             count++;
             if(last!=null){
@@ -53,6 +58,20 @@ final class CanLog {
                     if(last[i]!=f.data[i])byteChanges[i]++;
             }
             last=f.data;
+            if(!f.time.isEmpty()){
+                try{
+                    double t=Double.parseDouble(f.time);
+                    if(!Double.isNaN(t)&&!Double.isInfinite(t)){
+                        if(Double.isNaN(firstTime))firstTime=t;
+                        if(!Double.isNaN(lastTime)){
+                            double delta=t-lastTime;
+                            if(delta>=0){intervals++;intervalSum+=delta;minInterval=Math.min(minInterval,delta);maxInterval=Math.max(maxInterval,delta);}
+                            else nonMonotonic++;
+                        }
+                        lastTime=t;
+                    }
+                }catch(NumberFormatException ignored){}
+            }
         }
     }
     static final class Result {
@@ -68,16 +87,30 @@ final class CanLog {
                 .append(" | IDs: ").append(ids.size()).append(limited?" | LIMIT REACHED":"").append("\n");
             s.append("Standard OBD response candidates (not VIN or verified vehicle data):\n");
             if(obd.isEmpty())s.append("None\n");
-            else for(Map.Entry<String,String> e:obd.entrySet())s.append(e.getKey()).append(": ").append(e.getValue()).append('\n');
-            s.append("\nID | frames | payload changes | DLC changes | changes by byte\n");
+            else for(Map.Entry<String,String> e:obd.entrySet())if(e.getKey().toUpperCase(Locale.ROOT).contains(f))s.append(e.getKey()).append(": ").append(e.getValue()).append('\n');
+            s.append("\nID | frames | payload changes | DLC changes | byte changes | mean/min/max interval (ms)\n");
             for(Map.Entry<String,Stats> e:ids.entrySet()){
                 if(!e.getKey().toUpperCase(Locale.ROOT).contains(f))continue;
                 Stats x=e.getValue();s.append(e.getKey()).append(" | ").append(x.count).append(" | ").append(x.payloadChanges)
-                    .append(" | ").append(x.lengthChanges).append(" | ").append(Arrays.toString(x.byteChanges)).append('\n');
+                    .append(" | ").append(x.lengthChanges).append(" | ").append(Arrays.toString(x.byteChanges)).append(" | ").append(x.intervalSummary()).append(x.nonMonotonic>0?" | time regressions="+x.nonMonotonic:"").append('\n');
             }
             s.append("\nLast ").append(recent.size()).append(" accepted frames (filtered)\n");
             for(Frame x:recent)if(x.key().toUpperCase(Locale.ROOT).contains(f))s.append(x.time).append(' ').append(x.key()).append('#').append(x.hex()).append('\n');
             return s.toString();
+        }
+        String csv(String filter){
+            String f=filter.trim().toUpperCase(Locale.ROOT);
+            StringBuilder s=new StringBuilder("bus_and_id,frames,payload_changes,dlc_changes,interval_samples,mean_ms,min_ms,max_ms,time_regressions,byte0_changes,byte1_changes,byte2_changes,byte3_changes,byte4_changes,byte5_changes,byte6_changes,byte7_changes\n");
+            for(Map.Entry<String,Stats> e:ids.entrySet()){
+                String key=e.getKey();if(!key.toUpperCase(Locale.ROOT).contains(f))continue;
+                // Treat arbitrary log labels as text when opened in spreadsheet software.
+                if(!key.isEmpty()&&"=+-@".indexOf(key.charAt(0))>=0)key="'"+key;
+                Stats x=e.getValue();
+                s.append('"').append(key.replace("\"", "\"\"")).append('"').append(',').append(x.count).append(',').append(x.payloadChanges).append(',').append(x.lengthChanges).append(',').append(x.intervals).append(',');
+                if(x.intervals>0)s.append(String.format(Locale.ROOT,"%.3f,%.3f,%.3f",x.intervalSum*1000/x.intervals,x.minInterval*1000,x.maxInterval*1000));
+                else s.append(",,");
+                s.append(',').append(x.nonMonotonic);for(int n:x.byteChanges)s.append(',').append(n);s.append('\n');
+            }return s.toString();
         }
     }
     static Result read(Reader reader) throws IOException {

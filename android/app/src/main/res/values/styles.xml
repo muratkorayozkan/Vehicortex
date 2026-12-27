@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="VehicortexTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0B1520</item>
+        <item name="android:colorAccent">#54D8C8</item>
+        <item name="android:colorButtonNormal">#23394B</item>
+        <item name="android:textColorPrimary">#E9F2F4</item>
+        <item name="android:textColorSecondary">#A8BBC8</item>
+        <item name="android:statusBarColor">#0B1520</item>
+        <item name="android:navigationBarColor">#0B1520</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

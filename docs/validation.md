@@ -1,28 +1,35 @@
-# Vehicle integration validation
+# Vehicortex validation and open tasks
 
-## Known target (reported / observed)
+## Target observations (reported / observed)
 
-- Fiat Egea 2017, aftermarket K2401 NWD / Allwinner head unit.
-- Reported Android version differs from SDK API 29; API level is the compatibility baseline.
-- Hiworld decoder; steering-wheel buttons work with the existing head-unit integration.
-- Legacy camera API previously returned 1920×1080 NV21 buffers; a changed buffer is not proof of a current physical frame.
-- Rear camera power comes from the reverse lamp. No continuous image is expected outside reverse until the wiring is changed.
-- The original reverse view has priority. Previous diagnostic preview was associated with delayed reverse view opening.
+- Fiat Egea 2017, aftermarket K2401 NWD / Allwinner head unit; reported Android version differs from SDK API 29.
+- Hiworld decoder, working existing steering-wheel button integration. Raw CAN input and steering angle are not yet established.
+- Legacy Camera1 previously returned 1920×1080 NV21 preview buffers; changed buffers are not proof of a current physical frame.
+- The rear camera is powered from the reverse lamp. No continuous image is expected outside reverse. A prior diagnostic preview was associated with delayed OEM reverse view opening.
 
-## Next parked tests
+## Offline implementation status — v0.4.0-dev
 
-- [ ] Install the new debug prerelease; check all offline screens and CAN sample import.
-- [ ] Export discovery JSON and vendor APK ZIP; confirm files and export log can be opened.
-- [ ] Inspect vendor package metadata / user-provided APK export privately before designing vendor integration. An exported component is not enough to establish a supported or accessible interface.
-- [ ] Test hardware report save and Android Downloads fallback.
-- [ ] Test BLE scan with ESP32 separate from vehicle. Confirm correct advertisement and actual protocol before implementing GATT input.
-- [ ] Establish read-only CAN input path and capture format. Do not transmit or probe unknown service methods.
-- [ ] Verify steering angle, reverse status, speed, direction, scale and timestamps against independently recorded references.
-- [ ] Test the factory camera independently; if an app preview delays its operation, abandon simultaneous camera access until the vendor-supported handoff is understood.
-- [ ] After camera power and data path are established, take calibration photos of a measured flat ground target for lens correction and metric BEV.
-- [ ] Validate motion estimation and historical stitching offline, with recorded ground truth, then consider supervised stationary and controlled test conditions.
-- [ ] Validate optional multi-camera input only after individual camera paths work.
+- [x] Address v0.3.0-dev Android Lint blockers (v0.3.1-dev build and prerelease succeeded).
+- [x] Offline CAN/OBD recorded data analysis, timing, filtering and CSV/TXT reports.
+- [x] Four-point ground-plane perspective transform, optional measured scale and reusable local profile.
+- [x] Bounded offline rigid motion estimation (translation/yaw) and correct pose composition.
+- [x] Historical image mosaic, optional ordered sequence stitching, explicit stale/unknown labeling, PNG export.
+- [x] Simulated dashboard and adjustable illustrative parking path model.
+- [x] Landscape-oriented development navigation and dark theme.
+- [x] Bounded data sizes and off-main-thread inventory, image IO and matching.
+- [x] Host regression suite including a large CAN-log import, projective geometry, synthetic motion and parking path checks.
+- [ ] Verify Android screen touch/layout and actual latency on a device. No production field validation is implied.
 
-## Explicitly deferred
+## Next parked hardware tests (ESP32 not required)
 
-Live CAN and OBD acquisition, ESP32 GATT protocol, verified steering-angle mapping, actual motion-compensated surround view, metric calibration, multi-camera synchronization, replacing the default launcher, and firmware integration require additional hardware evidence. No guessed CAN decoding, actuator control, CAN transmission, OEM UI interception, privileged service calls or firmware editing are implemented.
+1. Install the latest development APK. Test sample CAN-log import, demo image match, simulated dashboard and file export screens.
+2. Export discovery JSON and vendor APK ZIP. Verify contents and export log; share privately for analysis. APK metadata alone does not establish a supported service interface.
+3. Establish a read-only Hiworld/NWD data path and capture format; do not transmit on the CAN bus or probe unknown service methods.
+4. Verify steering-wheel angle, reverse status, speed, direction, units and timestamps against independently recorded references.
+5. Verify OEM camera response separately. If the experimental preview delays it, abandon simultaneous camera access until the vendor-supported handoff is understood.
+6. Check camera supply separately from the software. After power/data path is established, collect upright calibration photos of a measured flat ground target, verify lens model and scale, and record a chronologically named overlapping sequence.
+7. Validate actual motion estimate, accumulated drift, blind/unknown areas, stale regions and display latency against measured ground truth before any further in-vehicle integration.
+
+## Deferred
+
+ESP32 BLE/GATT communication is explicitly deferred. Live CAN/OBD acquisition, verified steering angle mapping, metric/lens calibration on the actual camera, real automatic surround view, multi-camera synchronization, replacing the factory launcher, and firmware integration require additional evidence. No guessed CAN signal maps, actuator control, CAN transmission, OEM UI interception, privileged service calls or firmware editing are implemented.

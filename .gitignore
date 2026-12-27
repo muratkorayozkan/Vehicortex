@@ -6,3 +6,16 @@
 *.apk
 *.jks
 *.keystore
+
+
+# Local/private device exports and logs — never publish vendor packages or raw captures.
+exports/
+captures/
+AllwinnerMultimedia.zip
+Vehicortex-*.zip
+Vehicortex-*.json
+Vehicortex-camera.txt
+Vehicortex-*-offline.png
+Vehicortex-history-not-live.png
+CAN-analysis.txt
+CAN-ID-stats.csv

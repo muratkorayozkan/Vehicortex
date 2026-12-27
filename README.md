@@ -10,7 +10,7 @@ Vehicortex is an automotive intelligence platform in development for aftermarket
 
 ## Project status
 
-Research and development. The Android development laboratory (0.3.1-dev source) includes hardware discovery, manual camera diagnostics, vendor APK/report export, offline CAN-log analysis, photo perspective/historical-tile experiments, BLE discovery and a simulated dashboard. It is not a production launcher or compatible firmware.
+Research and development. The Android development laboratory (0.4.0-dev source) includes hardware discovery, manual camera diagnostics, vendor APK/report export, offline CAN-log analysis and CSV export, measured ground-plane perspective experiments, image pose matching and historical stitching, and a simulated dashboard. ESP32 integration is currently deferred. It is not a production launcher or compatible firmware.
 
 - [Android build and module guide](android/README.md)
 - [Vehicle validation checklist](docs/validation.md)
@@ -43,7 +43,7 @@ flowchart LR
 | Layer | Technology |
 | --- | --- |
 | Android | Java / Android SDK (current prototype); evaluate Kotlin/Compose for production |
-| Computer vision | Java/Android matrix warp and offline translation experiment; OpenCV, C++, NDK/JNI planned |
+| Computer vision | Java/Android projective warp and bounded offline rigid-motion matching; quantitative validation pending |
 | Rendering | OpenGL ES |
 | Connectivity | BLE, CAN bus, OBD-II |
 | Prototyping | Python, MATLAB |
@@ -52,18 +52,24 @@ flowchart LR
 
 - [ ] Complete head-unit identification and verified recovery mechanism (initial hardware report obtained)
 - [x] Observe legacy Camera1 preview buffers (live-signal validity / OEM coexistence pending)
-- [x] Prototype offline perspective warp, without metric calibration
+- [x] Implement offline projective warp and optional measured rectangle profile (actual camera/lens calibration pending)
 - [ ] Calibrate lens and ground-plane dimensions
-- [x] Prototype bounded offline translation estimation and manually aligned history tiles
+- [x] Implement bounded translation/yaw matching, pose composition and marked offline historical sequence stitching
 - [ ] Validate real motion estimation and automatic historical stitching
-- [ ] Integrate Android UI and measure latency
+- [x] Implement development UI, simulated dashboard and bounded offline processing
+- [ ] Measure head-unit runtime latency and validate layout
 - [x] Implement offline classic CAN log analysis and standard OBD response candidates
-- [ ] Validate live read-only vehicle telemetry and ESP32 data transport
+- [ ] Validate live read-only Hiworld/NWD vehicle telemetry
+- [ ] ESP32 data transport (deferred)
 - [ ] Evaluate optional multi-camera and firmware integration
 
 ## Target hardware
 
 Initial validation is planned on a Fiat Egea with an aftermarket Android head unit. Initial NWD/Allwinner hardware and Hiworld decoder observations are documented; camera coexistence and live data compatibility remain unverified. The architecture aims to remain vehicle-independent.
+
+## Privacy
+
+This repository is public. Keep vehicle captures, vendor APKs, configuration exports, camera images and secrets out of commits.
 
 ## Safety
 

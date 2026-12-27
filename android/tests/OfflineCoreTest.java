@@ -35,6 +35,42 @@ public final class OfflineCoreTest {
         expect(shift!=null&&shift.dx==3&&shift.dy==-2,"known translation");
         expect(VisionMath.estimate(new int[w*h],new int[w*h],w,h,8)==null,"reject flat image");
         expect(VisionMath.estimate(prev,new int[w*h],w,h,8)==null,"reject no texture");
+        CanLog.Result timed=CanLog.read(new StringReader("(1.000) can0 123#00\n(1.010) can0 123#01\n(1.030) can0 123#02\n(1.020) can0 123#03"));
+        CanLog.Stats ts=timed.ids.get("can0 123");
+        expect(ts.intervals==2&&ts.nonMonotonic==1&&Math.abs(ts.intervalSum-0.03)<0.000001,"timestamp interval accounting");
+        expect(ts.intervalSummary().equals("15.00 / 10.00 / 20.00"),"timing summary");
+        expect(timed.csv("123").contains("15.000,10.000,20.000,1"),"CSV timing columns");
+        expect(CanLog.read(new StringReader("=bus 123#01")).csv("").contains("\"'=bus 123\""),"CSV formula label escaped");
+        StringBuilder large=new StringBuilder();
+        for(int i=0;i<CanLog.MAX_LINES+1;i++)large.append("can0 123#01020304\n");
+        long started=System.nanoTime();CanLog.Result bounded=CanLog.read(new StringReader(large.toString()));
+        expect(bounded.limited&&bounded.accepted==CanLog.MAX_LINES&&bounded.recent.size()==200,"bounded large import");
+        System.out.println("Large log: "+bounded.accepted+" frames in "+(System.nanoTime()-started)/1_000_000+" ms (host, not head unit)");
+        GroundPlane.Size measured=GroundPlane.output(3,5);
+        expect(measured.measured&&measured.width==240&&measured.height==400,"metric dimensions");
+        expect(!GroundPlane.output(0,0).measured,"unmeasured dimensions");
+        try{GroundPlane.output(0,3);expect(false,"reject partial metric");}catch(IllegalArgumentException e){expect(true,"reject partial metric");}
+        float[] source={20,10,80,10,100,90,0,90},destination={0,0,240,0,240,400,0,400};
+        double[] transform=GroundPlane.homography(source,destination);
+        expect(transform!=null,"perspective solution");
+        for(int i=0;i<4;i++){
+            double[] point=GroundPlane.project(transform,source[2*i],source[2*i+1]);
+            expect(point!=null&&Math.abs(point[0]-destination[2*i])<0.001&&Math.abs(point[1]-destination[2*i+1])<0.001,"perspective corner "+i);
+        }
+        expect(GroundPlane.homography(new float[]{0,0,1,0,2,0,3,0},destination)==null,"degenerate plane");
+        int[] texture=RigidMotion.texture(96,96);
+        RigidMotion.Pose known=new RigidMotion.Pose(6,-4,6);
+        RigidMotion.Match match=RigidMotion.estimate(texture,RigidMotion.syntheticView(texture,96,96,known),96,96,12);
+        expect(match!=null&&Math.abs(match.pose.x-6)<=1&&Math.abs(match.pose.y+4)<=1&&Math.abs(match.pose.yaw-6)<=1,"known rigid translation and yaw");
+        expect(RigidMotion.estimate(new int[96*96],new int[96*96],96,96,12)==null,"reject textureless rigid match");
+        RigidMotion.Pose composed=new RigidMotion.Pose(10,20,90).compose(new RigidMotion.Pose(5,0,10));
+        expect(Math.abs(composed.x-10)<1e-6&&Math.abs(composed.y-25)<1e-6&&composed.yaw==100,"pose composition");
+        ParkingGeometry.Point straight=ParkingGeometry.path(2.65,0,-4,0,0);
+        expect(straight.x==0&&straight.y==-4,"straight reverse trajectory");
+        ParkingGeometry.Point left=ParkingGeometry.path(2.65,-20,-4,0,0),right=ParkingGeometry.path(2.65,20,-4,0,0);
+        expect(Math.abs(left.x+right.x)<1e-8&&Math.abs(left.y-right.y)<1e-8,"symmetric simulated steering");
+        ParkingGeometry.Point offset=ParkingGeometry.path(2.65,0,0,0.9,0.8);
+        expect(offset.x==0.9&&offset.y==-0.8,"rear body corner");
         System.out.println("PASS: "+checks+" offline core checks");
     }
 }
