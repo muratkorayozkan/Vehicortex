@@ -2,7 +2,7 @@ name: Android Inspector
 on:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -28,9 +28,8 @@ jobs:
           cp android/app/build/outputs/apk/debug/app-debug.apk dist/Vehicortex-Inspector-0.1.0-dev.apk
           cd dist
           sha256sum *.apk > SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Vehicortex-Inspector-debug
-          path: dist/
-          retention-days: 3
-          if-no-files-found: error
+      - name: Publish private repository prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "inspector-v0.1.0-dev-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" dist/* --target "$GITHUB_SHA" --prerelease --title "Inspector 0.1.0-dev (build ${GITHUB_RUN_NUMBER})" --notes "Debug APK for parked head-unit testing only. Not a production release."
