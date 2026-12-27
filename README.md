@@ -10,7 +10,11 @@ Vehicortex is an automotive intelligence platform in development for aftermarket
 
 ## Project status
 
-Early research and architecture definition. No working release or compatible firmware is available yet.
+Research and development. The Android development laboratory (0.3.0-dev source) includes hardware discovery, manual camera diagnostics, vendor APK/report export, offline CAN-log analysis, photo perspective/historical-tile experiments, BLE discovery and a simulated dashboard. It is not a production launcher or compatible firmware.
+
+- [Android build and module guide](android/README.md)
+- [Vehicle validation checklist](docs/validation.md)
+- [Development prereleases](https://github.com/muratkorayozkan/Vehicortex/releases)
 
 ## Planned features
 
@@ -38,25 +42,28 @@ flowchart LR
 
 | Layer | Technology |
 | --- | --- |
-| Android | Kotlin, Jetpack Compose |
-| Computer vision | OpenCV, C++, Android NDK/JNI |
+| Android | Java / Android SDK (current prototype); evaluate Kotlin/Compose for production |
+| Computer vision | Java/Android matrix warp and offline translation experiment; OpenCV, C++, NDK/JNI planned |
 | Rendering | OpenGL ES |
 | Connectivity | BLE, CAN bus, OBD-II |
 | Prototyping | Python, MATLAB |
 
 ## Roadmap
 
-- [ ] Identify head-unit SoC, Android build, MCU and recovery mechanism
-- [ ] Determine camera interface and Android frame access
-- [ ] Calibrate rear camera and prototype bird's-eye view offline
-- [ ] Implement motion estimation and historical image stitching
+- [ ] Complete head-unit identification and verified recovery mechanism (initial hardware report obtained)
+- [x] Observe legacy Camera1 preview buffers (live-signal validity / OEM coexistence pending)
+- [x] Prototype offline perspective warp, without metric calibration
+- [ ] Calibrate lens and ground-plane dimensions
+- [x] Prototype bounded offline translation estimation and manually aligned history tiles
+- [ ] Validate real motion estimation and automatic historical stitching
 - [ ] Integrate Android UI and measure latency
-- [ ] Validate read-only vehicle telemetry
+- [x] Implement offline classic CAN log analysis and standard OBD response candidates
+- [ ] Validate live read-only vehicle telemetry and ESP32 data transport
 - [ ] Evaluate optional multi-camera and firmware integration
 
 ## Target hardware
 
-Initial validation is planned on a Fiat Egea with an aftermarket Android head unit. Exact head-unit specifications and camera compatibility are pending investigation. The architecture aims to remain vehicle-independent.
+Initial validation is planned on a Fiat Egea with an aftermarket Android head unit. Initial NWD/Allwinner hardware and Hiworld decoder observations are documented; camera coexistence and live data compatibility remain unverified. The architecture aims to remain vehicle-independent.
 
 ## Safety
 
@@ -67,3 +74,4 @@ Historical camera imagery is not a live view. Unobserved and stale regions must 
 Copyright (c) 2026 Murat Koray Özkan. All rights reserved.
 
 Vehicortex is proprietary software. No open-source license is granted. Third-party components remain subject to their respective licenses. See [LICENSE](LICENSE) for details.
+

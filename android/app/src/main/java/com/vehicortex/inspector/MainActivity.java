@@ -19,22 +19,40 @@ public class MainActivity extends Activity {
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(24,24,24,24);
-        Button scan = new Button(this); scan.setText("Refresh hardware report");
-        Button share = new Button(this); share.setText("Share JSON report");
+        TextView title = new TextView(this);
+        title.setText("VEHICORTEX   |   Development laboratory");
+        title.setTextSize(22); layout.addView(title);
+        LinearLayout navigation = new LinearLayout(this);
+        addButton(navigation,"Camera probe",v -> startActivity(new Intent(this,CameraProbe.class)));
+        addButton(navigation,"Vehicle explorer",v -> startActivity(new Intent(this,VehicleExplorer.class)));
+        addButton(navigation,"CAN log",v -> startActivity(new Intent(this,CanLab.class)));
+        layout.addView(navigation);
+        LinearLayout labs = new LinearLayout(this);
+        addButton(labs,"Offline BEV",v -> startActivity(new Intent(this,VisionLab.class)));
+        addButton(labs,"Dashboard demo",v -> startActivity(new Intent(this,DemoDashboard.class)));
+        addButton(labs,"BLE discovery",v -> startActivity(new Intent(this,BleExplorer.class)));
+        layout.addView(labs);
+        LinearLayout reports = new LinearLayout(this);
+        addButton(reports,"Refresh report",v -> refresh());
+        addButton(reports,"Save JSON",v -> ReportFiles.choose(this,81,"Vehicortex-hardware.json","application/json"));
+        addButton(reports,"Share JSON",v -> {
+            if(report.length()>50000){Toast.makeText(this,"Report is large. Use Save JSON.",Toast.LENGTH_LONG).show();return;}
+            Intent intent=new Intent(Intent.ACTION_SEND);intent.setType("text/plain");intent.putExtra(Intent.EXTRA_TEXT,report);
+            try{startActivity(Intent.createChooser(intent,"Export hardware report"));}catch(Exception e){Toast.makeText(this,"Use Save JSON",Toast.LENGTH_LONG).show();}
+        });
+        layout.addView(reports);
         output = new TextView(this); output.setTextIsSelectable(true);
         ScrollView scroll = new ScrollView(this); scroll.addView(output);
-        Button preview = new Button(this); preview.setText("Camera1 preview (parked only)");
-        preview.setOnClickListener(v -> startActivity(new Intent(this,CameraProbe.class)));
-        Button vehicle = new Button(this); vehicle.setText("Vehicle Data Explorer"); vehicle.setOnClickListener(v -> startActivity(new Intent(this,VehicleExplorer.class))); layout.addView(scan); layout.addView(share); layout.addView(preview); layout.addView(vehicle);
         layout.addView(scroll, new LinearLayout.LayoutParams(-1,0,1));
         setContentView(layout);
-        scan.setOnClickListener(v -> refresh());
-        share.setOnClickListener(v -> {
-            Intent intent = new Intent(Intent.ACTION_SEND);
-            intent.setType("text/plain"); intent.putExtra(Intent.EXTRA_TEXT, report);
-            startActivity(Intent.createChooser(intent,"Export hardware report"));
-        });
         refresh();
+    }
+    private void addButton(LinearLayout row,String label,android.view.View.OnClickListener action){
+        Button b=new Button(this);b.setText(label);b.setOnClickListener(action);row.addView(b,new LinearLayout.LayoutParams(0,-2,1));
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request==81&&result==RESULT_OK&&data!=null&&data.getData()!=null)ReportFiles.write(this,data.getData(),report);
     }
     private void refresh() {
         JSONObject root = new JSONObject();
@@ -118,3 +136,4 @@ public class MainActivity extends Activity {
         output.setText(report);
     }
 }
+

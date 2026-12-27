@@ -22,6 +22,7 @@ public class VehicleExplorer extends Activity {
     private final ArrayList<ApplicationInfo> vendors=new ArrayList<>();
     private JSONArray packages=new JSONArray();
     private CheckBox all;
+    private boolean exporting;
     private final BroadcastReceiver receiver=new BroadcastReceiver(){
         @Override public void onReceive(Context c, Intent i){
             record("broadcast "+i.getAction());
@@ -42,11 +43,16 @@ public class VehicleExplorer extends Activity {
         Button share=new Button(this); share.setText("Share discovery report"); l.addView(share);
         LinearLayout buttons=new LinearLayout(this); l.addView(buttons);
         for(int mode=1;mode<=3;mode++){final int m=mode; Button bsave=new Button(this); bsave.setText(mode==1?"Save TXT":mode==2?"Save JSON":"Export APK ZIP"); buttons.addView(bsave,new LinearLayout.LayoutParams(0,-2,1)); bsave.setOnClickListener(v->choose(m));}
+        if(Build.VERSION.SDK_INT>=29){
+            LinearLayout local=new LinearLayout(this);l.addView(local);
+            Button jsonLocal=new Button(this);jsonLocal.setText("JSON → Downloads");local.addView(jsonLocal,new LinearLayout.LayoutParams(0,-2,1));jsonLocal.setOnClickListener(v->export(102,null));
+            Button zipLocal=new Button(this);zipLocal.setText("APK ZIP → Downloads");local.addView(zipLocal,new LinearLayout.LayoutParams(0,-2,1));zipLocal.setOnClickListener(v->export(103,null));
+        }
         output=new TextView(this); output.setTextIsSelectable(true);
         ScrollView scroll=new ScrollView(this); scroll.addView(output); l.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(l);
         scan.setOnClickListener(v->scan());
-        share.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,events+"\n"+inventory);startActivity(Intent.createChooser(i,"Share vehicle discovery"));});
+        share.setOnClickListener(v->{if(events.length()+inventory.length()>50000){record("Large report: use Save TXT or Save JSON");return;}Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,events+"\n"+inventory);try{startActivity(Intent.createChooser(i,"Share vehicle discovery"));}catch(Exception e){record("Share unavailable; use Save TXT or Save JSON");}});
         scan();
     }
     private void scan(){
@@ -72,23 +78,33 @@ public class VehicleExplorer extends Activity {
         inventory=s.toString(); record("Package scan complete; visibility may be restricted");
     }
     private void choose(int mode){
+        if(exporting){record("Export already running");return;}
         Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType(mode==1?"text/plain":mode==2?"application/json":"application/zip");
         i.putExtra(Intent.EXTRA_TITLE,"Vehicortex-"+System.currentTimeMillis()+(mode==1?".txt":mode==2?".json":".zip"));
-        try{startActivityForResult(i,100+mode);}catch(ActivityNotFoundException e){record("Document picker unavailable; USB export not supported by this firmware");}
+        try{startActivityForResult(i,100+mode);}catch(ActivityNotFoundException e){record("Document picker unavailable; try Downloads export on Android 10+");}
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request<101||request>103||result!=RESULT_OK||data==null||data.getData()==null)return;
-        final Uri uri=data.getData(); final String report=events+"\n"+inventory;
+        export(request,data.getData());
+    }
+    private void export(int request,Uri destination){
+        if(exporting){record("Export already running");return;}
+        if(destination==null&&Build.VERSION.SDK_INT<29){record("Downloads fallback requires Android 10+");return;}
+        final String report=events+"\n"+inventory;
         final ArrayList<ApplicationInfo> apps=new ArrayList<>(vendors);
         String json;
         try{JSONObject j=new JSONObject();j.put("schema_version",2);j.put("events",events.toString());j.put("packages",packages);json=j.toString(2);}catch(JSONException e){record("JSON error");return;}
-        final String payload=request==102?json:report;
+        final String jsonPayload=json; final String payload=request==102?json:report;
+        exporting=true;record("Export started");
         new Thread(()->{
-            String status;
-            try(OutputStream out=getContentResolver().openOutputStream(uri,"w")){
+            String status;Uri uri=destination;boolean local=destination==null;
+            try{
+                if(local&&Build.VERSION.SDK_INT>=29)uri=createDownload(request);
+                if(uri==null)throw new IOException("No destination");
+                try(OutputStream out=getContentResolver().openOutputStream(uri,"w")){
                 if(out==null)throw new IOException("No output stream");
                 if(request!=103)out.write(payload.getBytes(StandardCharsets.UTF_8));
                 else{
@@ -99,23 +115,42 @@ public class VehicleExplorer extends Activity {
                             if(a.splitSourceDirs!=null)for(String p:a.splitSourceDirs)paths.add(p);
                             int index=0;
                             for(String p:paths){
-                                String name=a.packageName+"/"+(index++==0?"base.apk":"split-"+index+".apk");
-                                try(InputStream in=new FileInputStream(p)){
+                                String name=a.packageName+"/"+(index==0?"base.apk":"split-"+index+".apk");index++;
+                                InputStream stream;
+                                try{stream=new FileInputStream(p);}catch(IOException|SecurityException e){log.append("SKIPPED ").append(name).append(" ").append(e.getClass().getSimpleName()).append("\n");continue;}
+                                try(InputStream in=stream){
                                     zip.putNextEntry(new ZipEntry(name));
-                                    byte[] buf=new byte[65536];int n;
-                                    while((n=in.read(buf))!=-1)zip.write(buf,0,n);
-                                    zip.closeEntry();log.append("OK ").append(name).append("\n");
-                                }catch(IOException|SecurityException e){log.append("FAILED ").append(name).append(" ").append(e.getClass().getSimpleName()).append("\n");}
+                                    byte[] buf=new byte[65536];int n;long size=0;
+                                    while((n=in.read(buf))!=-1){zip.write(buf,0,n);size+=n;}
+                                    zip.closeEntry();log.append("OK ").append(name).append(" bytes=").append(size).append("\n");
+                                }
                             }
                         }
                         zip.putNextEntry(new ZipEntry("export-log.txt"));zip.write(log.toString().getBytes(StandardCharsets.UTF_8));zip.closeEntry();
                         zip.putNextEntry(new ZipEntry("discovery.txt"));zip.write(report.getBytes(StandardCharsets.UTF_8));zip.closeEntry();
+                        zip.putNextEntry(new ZipEntry("discovery.json"));zip.write(jsonPayload.getBytes(StandardCharsets.UTF_8));zip.closeEntry();
                     }
                 }
-                status="Export written; check export-log.txt for APK failures";
-            }catch(Exception e){status="Export failed: "+e.getClass().getSimpleName();}
-            final String message=status;runOnUiThread(()->{if(!isFinishing())record(message);});
+                }
+                if(local&&Build.VERSION.SDK_INT>=29)publishDownload(uri);
+                status=(local?"Downloads: ":"")+ (request==103?"ZIP saved; check export-log.txt for inaccessible APKs":"Report saved");
+            }catch(Exception e){if(local&&uri!=null)try{getContentResolver().delete(uri,null,null);}catch(Exception ignored){}status="Export failed: "+e.getClass().getSimpleName()+"; discard any partial file and retry";}
+            final String message=status;runOnUiThread(()->{exporting=false;if(!isFinishing()&&!isDestroyed())record(message);});
         }).start();
+    }
+    @android.annotation.TargetApi(29)
+    private Uri createDownload(int request){
+        ContentValues values=new ContentValues();
+        values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME,"Vehicortex-"+System.currentTimeMillis()+(request==103?".zip":".json"));
+        values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE,request==103?"application/zip":"application/json");
+        values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,android.os.Environment.DIRECTORY_DOWNLOADS+"/Vehicortex");
+        values.put(android.provider.MediaStore.MediaColumns.IS_PENDING,1);
+        return getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
+    }
+    @android.annotation.TargetApi(29)
+    private void publishDownload(Uri uri) throws IOException{
+        ContentValues values=new ContentValues();values.put(android.provider.MediaStore.MediaColumns.IS_PENDING,0);
+        if(getContentResolver().update(uri,values,null,null)<1)throw new IOException("Unable to publish download");
     }
     @Override protected void onResume(){
         super.onResume();
@@ -135,3 +170,4 @@ public class VehicleExplorer extends Activity {
         return super.dispatchKeyEvent(e);
     }
 }
+
