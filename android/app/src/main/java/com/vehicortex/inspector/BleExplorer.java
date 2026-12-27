@@ -37,7 +37,7 @@ public class BleExplorer extends Activity {
     };
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
-        LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(16,12,16,12);
+        LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(16,12,16,12);
         status=new TextView(this);status.setText("BLE discovery only • 10 seconds • no connection, pairing or commands");l.addView(status);
         LinearLayout row=new LinearLayout(this);l.addView(row);
         start=new Button(this);start.setText("Scan BLE");row.addView(start,new LinearLayout.LayoutParams(0,-2,1));start.setOnClickListener(v->requestScan());
@@ -45,7 +45,7 @@ public class BleExplorer extends Activity {
         output=new TextView(this);output.setTextIsSelectable(true);ScrollView sc=new ScrollView(this);sc.addView(output);l.addView(sc,new LinearLayout.LayoutParams(-1,0,1));setContentView(l);
     }
     private String[] permissions(){
-        return Build.VERSION.SDK_INT>=31?new String[]{Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT}:new String[]{Manifest.permission.ACCESS_FINE_LOCATION};
+        return Build.VERSION.SDK_INT>=31?new String[]{Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT}:new String[]{Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION};
     }
     private boolean allowed(){for(String permission:permissions())if(checkSelfPermission(permission)!=PackageManager.PERMISSION_GRANTED)return false;return true;}
     private void requestScan(){

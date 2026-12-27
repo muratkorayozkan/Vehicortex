@@ -10,7 +10,7 @@ Vehicortex is an automotive intelligence platform in development for aftermarket
 
 ## Project status
 
-Research and development. The Android development laboratory (0.3.0-dev source) includes hardware discovery, manual camera diagnostics, vendor APK/report export, offline CAN-log analysis, photo perspective/historical-tile experiments, BLE discovery and a simulated dashboard. It is not a production launcher or compatible firmware.
+Research and development. The Android development laboratory (0.3.1-dev source) includes hardware discovery, manual camera diagnostics, vendor APK/report export, offline CAN-log analysis, photo perspective/historical-tile experiments, BLE discovery and a simulated dashboard. It is not a production launcher or compatible firmware.
 
 - [Android build and module guide](android/README.md)
 - [Vehicle validation checklist](docs/validation.md)

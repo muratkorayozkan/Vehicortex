@@ -29,7 +29,7 @@ public class VisionLab extends Activity {
     }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
-        LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(12,8,12,8);
+        LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(12,8,12,8);
         message=new TextView(this);message.setText("OFFLINE image lab • no camera access • not a parking aid");l.addView(message);
         LinearLayout row=new LinearLayout(this);l.addView(row);
         open=button(row,"Open photo",v->pick());
@@ -43,11 +43,11 @@ public class VisionLab extends Activity {
         button(pose,"Estimate shift",v->estimate());
         button(pose,"Clear history",v->{tiles.clear();map.invalidate();});
         LinearLayout panels=new LinearLayout(this);l.addView(panels,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout left=new LinearLayout(this);left.setOrientation(1);
+        LinearLayout left=new LinearLayout(this);left.setOrientation(LinearLayout.VERTICAL);
         TextView label=new TextView(this);label.setText("Source: tap TL → TR → BR → BL");left.addView(label);
         source=new PhotoView();left.addView(source,new LinearLayout.LayoutParams(-1,0,1));
         panels.addView(left,new LinearLayout.LayoutParams(0,-1,1));
-        LinearLayout right=new LinearLayout(this);right.setOrientation(1);
+        LinearLayout right=new LinearLayout(this);right.setOrientation(LinearLayout.VERTICAL);
         TextView legend=new TextView(this);legend.setText("Warp / manual history • dimmed = older image");right.addView(legend);
         map=new MapView();right.addView(map,new LinearLayout.LayoutParams(-1,0,1));
         panels.addView(right,new LinearLayout.LayoutParams(0,-1,1));

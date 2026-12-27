@@ -12,7 +12,7 @@ public class DemoDashboard extends Activity {
     private Guidance view;
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
-        LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(16,12,16,12);
+        LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(16,12,16,12);
         TextView title=new TextView(this);title.setText("SIMULATION • no live vehicle data • not for driving");title.setTextSize(22);title.setTextColor(0xffffbd53);l.addView(title);
         values=new TextView(this);values.setTextSize(26);l.addView(values);
         speed=slider(l,"Simulated speed",120,0);rpm=slider(l,"Simulated engine RPM",5000,800);steer=slider(l,"Simulated front-wheel angle",70,35);

@@ -1,6 +1,6 @@
 # Vehicortex development laboratory
 
-**0.3.0-dev** extends the existing Android hardware inspector. All screens are development tools for stationary/bench testing, not a production launcher or driving aid.
+**0.3.1-dev** extends the existing Android hardware inspector. All screens are development tools for stationary/bench testing, not a production launcher or driving aid.
 
 ## Build
 

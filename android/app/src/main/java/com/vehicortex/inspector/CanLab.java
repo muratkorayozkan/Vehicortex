@@ -17,7 +17,7 @@ public class CanLab extends Activity {
     private boolean busy;
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
-        LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(12,12,12,12);
+        LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(12,12,12,12);
         TextView title=new TextView(this);title.setText("CAN log analyser • classic CAN • offline only");l.addView(title);
         LinearLayout row=new LinearLayout(this);l.addView(row);
         open=button(row,"Open log",v->open());demo=button(row,"Sample",v->sample());save=button(row,"Save TXT",v->save());
