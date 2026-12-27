@@ -40,14 +40,15 @@ public class VehicleExplorer extends Activity {
         TextView title=new TextView(this); title.setText("Vehicle Data Explorer — read-only; raw CAN unavailable");
         l.addView(title);
         all=new CheckBox(this); all.setText("Include all visible system packages"); l.addView(all); all.setOnCheckedChangeListener((v,c)->scan());
-        scanButton=new Button(this); scanButton.setText("Scan visible vendor packages"); l.addView(scanButton);
-        Button share=new Button(this); share.setText("Share discovery report"); l.addView(share);
+        LinearLayout discoveryActions=new LinearLayout(this);l.addView(discoveryActions);
+        scanButton=new Button(this);scanButton.setText("Scan vendor packages");scanButton.setAllCaps(false);discoveryActions.addView(scanButton,new LinearLayout.LayoutParams(0,-2,1));
+        Button share=new Button(this);share.setText("Share discovery report");share.setAllCaps(false);discoveryActions.addView(share,new LinearLayout.LayoutParams(0,-2,1));
         LinearLayout buttons=new LinearLayout(this); l.addView(buttons);
-        for(int mode=1;mode<=3;mode++){final int m=mode; Button bsave=new Button(this); bsave.setText(mode==1?"Save TXT":mode==2?"Save JSON":"Export APK ZIP"); buttons.addView(bsave,new LinearLayout.LayoutParams(0,-2,1)); bsave.setOnClickListener(v->choose(m));}
+        for(int mode=1;mode<=3;mode++){final int m=mode; Button bsave=new Button(this);bsave.setAllCaps(false); bsave.setText(mode==1?"Save TXT":mode==2?"Save JSON":"Export APK ZIP"); buttons.addView(bsave,new LinearLayout.LayoutParams(0,-2,1)); bsave.setOnClickListener(v->choose(m));}
         if(Build.VERSION.SDK_INT>=29){
             LinearLayout local=new LinearLayout(this);l.addView(local);
-            Button jsonLocal=new Button(this);jsonLocal.setText("JSON → Downloads");local.addView(jsonLocal,new LinearLayout.LayoutParams(0,-2,1));jsonLocal.setOnClickListener(v->export(102,null));
-            Button zipLocal=new Button(this);zipLocal.setText("APK ZIP → Downloads");local.addView(zipLocal,new LinearLayout.LayoutParams(0,-2,1));zipLocal.setOnClickListener(v->export(103,null));
+            Button jsonLocal=new Button(this);jsonLocal.setText("JSON → Downloads");jsonLocal.setAllCaps(false);local.addView(jsonLocal,new LinearLayout.LayoutParams(0,-2,1));jsonLocal.setOnClickListener(v->export(102,null));
+            Button zipLocal=new Button(this);zipLocal.setText("APK ZIP → Downloads");zipLocal.setAllCaps(false);local.addView(zipLocal,new LinearLayout.LayoutParams(0,-2,1));zipLocal.setOnClickListener(v->export(103,null));
         }
         output=new TextView(this); output.setTextIsSelectable(true);
         ScrollView scroll=new ScrollView(this); scroll.addView(output); l.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));

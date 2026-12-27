@@ -2,12 +2,12 @@
 
 ## Target observations (reported / observed)
 
-- Fiat Egea 2017, aftermarket K2401 NWD / Allwinner head unit; reported Android version differs from SDK API 29.
+- Fiat Egea 2017, aftermarket K2401 NWD / Allwinner head unit; reported Android version differs from SDK API 29; hardware report screen_width=1024, screen_height=600 (physical pixels; head-unit density not recorded).
 - Hiworld decoder, working existing steering-wheel button integration. Raw CAN input and steering angle are not yet established.
 - Legacy Camera1 previously returned 1920×1080 NV21 preview buffers; changed buffers are not proof of a current physical frame.
 - The rear camera is powered from the reverse lamp. No continuous image is expected outside reverse. A prior diagnostic preview was associated with delayed OEM reverse view opening.
 
-## Offline implementation status — v0.4.0-dev
+## Offline implementation status — v0.4.1-dev
 
 - [x] Address v0.3.0-dev Android Lint blockers (v0.3.1-dev build and prerelease succeeded).
 - [x] Offline CAN/OBD recorded data analysis, timing, filtering and CSV/TXT reports.
@@ -18,7 +18,11 @@
 - [x] Landscape-oriented development navigation and dark theme.
 - [x] Bounded data sizes and off-main-thread inventory, image IO and matching.
 - [x] Host regression suite including a large CAN-log import, projective geometry, synthetic motion and parking path checks.
-- [ ] Verify Android screen touch/layout and actual latency on a device. No production field validation is implied.
+- [x] v0.4.0-dev Galaxy A31 (Android 12/API 31) device smoke test: portrait and 2400×1080 landscape, dashboard simulation, CAN log sample/filter/CSV, synthetic vision match (+24 px, −16 px, +6°), history PNG, discovery JSON and Android share chooser, hardware report valid JSON.
+- [x] v0.4.0-dev phone camera diagnostic: 1920×1080 NV21, approximately 29–30 FPS after stabilization; release button and exit released Vehicortex's camera client. TXT export verified, but CLOSED export could retain a previous FPS reading.
+- [x] v0.4.1-dev source changes: adaptive module grid and separate hardware report; independent scrollable Vision Lab controls; compact discovery and camera controls; aspect-fit preview; centralized camera state summary and FPS regression cases.
+- [ ] Retest v0.4.1-dev on Galaxy A31 with a temporary 1024×600 landscape display override (density is a simulation assumption). Verify all module cards, image area, control scrolling, start/release, CLOSED FPS 0.0 both UI and TXT, and lifecycle. Restore original display settings after test.
+- [ ] Verify Android screen touch/layout, density, actual preview orientation and latency on the K2401 head unit. No production field validation is implied.
 
 ## Next parked hardware tests (ESP32 not required)
 

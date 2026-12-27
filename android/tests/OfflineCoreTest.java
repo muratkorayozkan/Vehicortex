@@ -71,6 +71,18 @@ public final class OfflineCoreTest {
         expect(Math.abs(left.x+right.x)<1e-8&&Math.abs(left.y-right.y)<1e-8,"symmetric simulated steering");
         ParkingGeometry.Point offset=ParkingGeometry.path(2.65,0,0,0.9,0.8);
         expect(offset.x==0.9&&offset.y==-0.8,"rear body corner");
+        expect(CameraDiagnostics.rate(true,40,10,2000,1000)==30,"camera FPS sampling");
+        expect(CameraDiagnostics.rate(false,40,10,2000,1000)==0,"closed camera FPS zero");
+        expect(CameraDiagnostics.rate(true,0,10,2000,1000)==0,"new session cannot produce negative FPS");
+        expect(CameraDiagnostics.rate(true,8,0,1000,0)==0,"first camera sample");
+        expect(CameraDiagnostics.summary(false,2000,1900,1900,1920,1080,17,3110400,29.9,468,468)
+                .contains("FPS 0.0 | frames 468 changes 468 | CLOSED"),"closed report ignores cached live rate");
+        expect(CameraDiagnostics.summary(true,3000,1000,1000,1920,1080,17,3110400,0,20,20)
+                .endsWith("NO RECENT CALLBACK"),"no recent frame");
+        expect(CameraDiagnostics.summary(true,4000,3900,1000,1920,1080,17,3110400,30,20,1)
+                .endsWith("UNCHANGED SAMPLES - signal unverified"),"frozen callback diagnostic");
+        expect(CameraDiagnostics.recentChanging(true,4000,3900,3800),"recent changing callback");
+        expect(!CameraDiagnostics.recentChanging(false,4000,3900,3800),"closed camera cover");
         System.out.println("PASS: "+checks+" offline core checks");
     }
 }

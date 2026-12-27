@@ -14,27 +14,36 @@ import org.json.*;
 public class MainActivity extends Activity {
     private TextView output;
     private String report = "";
+    private ScrollView navScroll;
+    private LinearLayout reportPanel;
+    private Button reportToggle;
+    private boolean showingReport;
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(10),dp(16),dp(10));
-        TextView title = new TextView(this);title.setText("Vehicortex");title.setTextSize(26);title.setTextColor(0xffe8f5f5);root.addView(title);
+        LinearLayout root=new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(12),dp(8),dp(12),dp(8));
+        LinearLayout header=new LinearLayout(this);header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView title=new TextView(this);title.setText("Vehicortex");title.setTextSize(24);title.setTextColor(0xffe8f5f5);
+        header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        reportToggle=new Button(this);reportToggle.setAllCaps(false);reportToggle.setText("Hardware report");
+        header.addView(reportToggle,new LinearLayout.LayoutParams(-2,-2));root.addView(header);
         TextView subtitle=new TextView(this);subtitle.setText("Development lab • offline and parked diagnostics");subtitle.setTextColor(0xff91a8ba);root.addView(subtitle);
-        LinearLayout body=new LinearLayout(this);root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
+        android.widget.FrameLayout body=new android.widget.FrameLayout(this);root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout nav=new LinearLayout(this);nav.setOrientation(LinearLayout.VERTICAL);
-        ScrollView navScroll=new ScrollView(this);navScroll.addView(nav);body.addView(navScroll,new LinearLayout.LayoutParams(0,-1,2));
-        section(nav,"VISION AND PARKING");
-        module(nav,"Offline vision","Ground-plane warp, pose matching and history",VisionLab.class);
-        module(nav,"Dashboard simulation","Steering path and virtual vehicle signals",DemoDashboard.class);
-        section(nav,"DIAGNOSTICS");
-        module(nav,"Vehicle explorer","Vendor package and report export",VehicleExplorer.class);
-        module(nav,"CAN log analyser","Recorded CAN frames and OBD data candidates",CanLab.class);
-        module(nav,"Camera probe","Manual, parked-only diagnostic session",CameraProbe.class);
-        // Existing BLE experiment retained, but deliberately de-prioritized until ESP32 is connected.
-        section(nav,"DEFERRED");
-        module(nav,"BLE discovery","Advertisements only — ESP32 integration deferred",BleExplorer.class);
-        LinearLayout reportPanel=new LinearLayout(this);reportPanel.setOrientation(LinearLayout.VERTICAL);reportPanel.setPadding(dp(10),0,0,0);
-        body.addView(reportPanel,new LinearLayout.LayoutParams(0,-1,3));
+        navScroll=new ScrollView(this);navScroll.setFillViewport(true);navScroll.addView(nav);
+        body.addView(navScroll,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        boolean wide=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        int columns=wide && getResources().getConfiguration().screenWidthDp>=600?3:2;
+        String[] titles={"Offline vision","Dashboard simulation","Vehicle explorer","CAN log analyser","Camera probe","BLE discovery"};
+        String[] details={"Ground-plane warp and history","Virtual vehicle signals","Vendor discovery and export","Offline CAN / OBD logs","Manual parked-only diagnostics","Deferred • advertisements only"};
+        Class<?>[] screens={VisionLab.class,DemoDashboard.class,VehicleExplorer.class,CanLab.class,CameraProbe.class,BleExplorer.class};
+        LinearLayout row=null;
+        for(int i=0;i<titles.length;i++){
+            if(i%columns==0){row=new LinearLayout(this);nav.addView(row,new LinearLayout.LayoutParams(-1,-2));}
+            module(row,titles[i],details[i],screens[i]);
+        }
+        reportPanel=new LinearLayout(this);reportPanel.setOrientation(LinearLayout.VERTICAL);
+        body.addView(reportPanel,new android.widget.FrameLayout.LayoutParams(-1,-1));
         section(reportPanel,"HARDWARE REPORT");
         LinearLayout reports = new LinearLayout(this);
         addButton(reports,"Refresh",v -> refresh());
@@ -49,17 +58,29 @@ public class MainActivity extends Activity {
         output = new TextView(this);output.setTextIsSelectable(true);output.setTextSize(13);output.setPadding(dp(6),dp(6),dp(6),dp(6));
         ScrollView scroll = new ScrollView(this);scroll.setBackgroundColor(0xff132332);scroll.addView(output);
         reportPanel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        setContentView(root);refresh();
+        reportToggle.setOnClickListener(v->showReport(!showingReport));
+        setContentView(root);showReport(state!=null&&state.getBoolean("showReport"));refresh();
+    }
+    private void showReport(boolean visible){
+        showingReport=visible;
+        navScroll.setVisibility(visible?android.view.View.GONE:android.view.View.VISIBLE);
+        reportPanel.setVisibility(visible?android.view.View.VISIBLE:android.view.View.GONE);
+        reportToggle.setText(visible?"Modules":"Hardware report");
+    }
+    @Override protected void onSaveInstanceState(Bundle state){
+        super.onSaveInstanceState(state);state.putBoolean("showReport",showingReport);
+    }
+    @Override public void onBackPressed(){if(showingReport)showReport(false);else super.onBackPressed();
     }
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
     private void section(LinearLayout parent,String label){
         TextView t=new TextView(this);t.setText(label);t.setTextSize(12);t.setTextColor(0xff76d8d1);t.setPadding(dp(4),dp(8),0,dp(4));parent.addView(t);
     }
-    private void module(LinearLayout parent,String title,String detail,Class<? extends Activity> screen){
+    private void module(LinearLayout parent,String title,String detail,Class<?> screen){
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(12),dp(9),dp(12),dp(9));card.setBackgroundColor(0xff192c3c);card.setFocusable(true);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(3),0,dp(3));parent.addView(card,lp);
-        TextView name=new TextView(this);name.setText(title);name.setTextSize(17);card.addView(name);
+        card.setPadding(dp(10),dp(8),dp(10),dp(8));card.setBackgroundColor(0xff192c3c);card.setFocusable(true);card.setMinimumHeight(dp(82));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(3),dp(3),dp(3),dp(3));parent.addView(card,lp);
+        TextView name=new TextView(this);name.setText(title);name.setTextSize(16);card.addView(name);
         TextView desc=new TextView(this);desc.setText(detail);desc.setTextSize(12);desc.setTextColor(0xffa9bcc9);card.addView(desc);
         card.setContentDescription(title+". "+detail);card.setOnClickListener(v->startActivity(new Intent(this,screen)));
     }

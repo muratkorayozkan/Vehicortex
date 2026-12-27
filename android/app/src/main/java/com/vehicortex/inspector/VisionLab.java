@@ -34,29 +34,46 @@ public class VisionLab extends Activity {
     }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
-        LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(12),dp(6),dp(12),dp(6));
+        LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(8),dp(6),dp(8),dp(6));
         message=new TextView(this);message.setText("OFFLINE VISION • no camera access • not a parking aid");message.setTextColor(0xffffbf64);l.addView(message);
-        LinearLayout row=new LinearLayout(this);l.addView(row);
+        boolean landscape=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        LinearLayout controlsPanel=new LinearLayout(this);controlsPanel.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout row=new LinearLayout(this);controlsPanel.addView(row);
         button(row,"Open photo",v->pick());button(row,"Demo pair",v->demo());button(row,"Reset corners",v->{corners=0;bev=null;spec=null;refresh();});
-        button(row,"Warp",v->warp());button(row,"Save profile",v->saveProfile());button(row,"Load profile",v->loadProfile());
-        LinearLayout calibration=new LinearLayout(this);l.addView(calibration);
+        LinearLayout profiles=new LinearLayout(this);controlsPanel.addView(profiles);
+        button(profiles,"Warp",v->warp());button(profiles,"Save profile",v->saveProfile());button(profiles,"Load profile",v->loadProfile());
+        LinearLayout calibration=new LinearLayout(this);controlsPanel.addView(calibration);
         widthM=field(calibration,"Ground width (m)","0");depthM=field(calibration,"Ground depth (m)","0");
-        TextView hint=new TextView(this);hint.setText("Both 0: relative warp.\nBoth 1–6 m: measured rectangle.");calibration.addView(hint,new LinearLayout.LayoutParams(0,-2,2));
-        LinearLayout pose=new LinearLayout(this);l.addView(pose);
+        TextView hint=new TextView(this);hint.setText("Both 0: relative warp. Both 1–6 m: measured rectangle.");controlsPanel.addView(hint);
+        LinearLayout pose=new LinearLayout(this);controlsPanel.addView(pose);
         x=field(pose,"X pixels","0");y=field(pose,"Y pixels","0");angle=field(pose,"Yaw °","0");
-        estimate=button(pose,"Match pose",v->estimate());add=button(pose,"Add tile",v->add());button(pose,"Clear history",v->{tiles.clear();showHistory=false;refresh();message.setText("History cleared.");});
-        LinearLayout exports=new LinearLayout(this);l.addView(exports);
+        LinearLayout match=new LinearLayout(this);controlsPanel.addView(match);
+        estimate=button(match,"Match pose",v->estimate());add=button(match,"Add tile",v->add());button(match,"Clear history",v->{tiles.clear();showHistory=false;refresh();message.setText("History cleared.");});
+        LinearLayout exports=new LinearLayout(this);controlsPanel.addView(exports);
         button(exports,"Current / history",v->{showHistory=!showHistory;refresh();});
         button(exports,"Stitch sequence",v->pickSequence());
-        save=button(exports,"Save warp PNG",v->ReportFiles.choose(this,2,"Vehicortex-warp-offline.png","image/png"));
-        saveHistory=button(exports,"Save history PNG",v->ReportFiles.choose(this,3,"Vehicortex-history-not-live.png","image/png"));
-        LinearLayout panels=new LinearLayout(this);l.addView(panels,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout png=new LinearLayout(this);controlsPanel.addView(png);
+        save=button(png,"Save warp PNG",v->ReportFiles.choose(this,2,"Vehicortex-warp-offline.png","image/png"));
+        saveHistory=button(png,"Save history PNG",v->ReportFiles.choose(this,3,"Vehicortex-history-not-live.png","image/png"));
+        LinearLayout panels=new LinearLayout(this);
         LinearLayout left=new LinearLayout(this);left.setOrientation(LinearLayout.VERTICAL);
         TextView label=new TextView(this);label.setText("Source • tap TL → TR → BR → BL");left.addView(label);
         source=new PhotoView();left.addView(source,new LinearLayout.LayoutParams(-1,0,1));panels.addView(left,new LinearLayout.LayoutParams(0,-1,1));
         LinearLayout right=new LinearLayout(this);right.setOrientation(LinearLayout.VERTICAL);
         legend=new TextView(this);right.addView(legend);
         map=new MapView();right.addView(map,new LinearLayout.LayoutParams(-1,0,1));panels.addView(right,new LinearLayout.LayoutParams(0,-1,1));
+        if(landscape){
+            LinearLayout work=new LinearLayout(this);
+            ScrollView controlScroll=new ScrollView(this);controlScroll.addView(controlsPanel);controlsPanel.setPadding(0,0,dp(6),0);
+            work.addView(controlScroll,new LinearLayout.LayoutParams(0,-1,2));
+            work.addView(panels,new LinearLayout.LayoutParams(0,-1,3));
+            l.addView(work,new LinearLayout.LayoutParams(-1,0,1));
+        }else{
+            ScrollView scroll=new ScrollView(this);LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);
+            content.addView(controlsPanel,new LinearLayout.LayoutParams(-1,-2));
+            content.addView(panels,new LinearLayout.LayoutParams(-1,dp(280)));
+            scroll.addView(content);l.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        }
         setContentView(l);refresh();
     }
     private int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}

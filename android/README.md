@@ -1,6 +1,6 @@
 # Vehicortex development laboratory
 
-**0.4.0-dev** extends the Android laboratory for stationary/bench testing. These prototype screens are not a production launcher, a verified vehicle camera or a driving aid.
+**0.4.1-dev** extends the Android laboratory for stationary/bench testing. These prototype screens are not a production launcher, a verified vehicle camera or a driving aid.
 
 ## Build and distribution
 
@@ -18,14 +18,18 @@ The package ID remains unchanged. GitHub's ephemeral debug signing key may diffe
 
 | Screen | Functionality |
 | --- | --- |
-| Hardware report | Background enumeration of Android hardware, camera metadata and visible packages; full JSON save |
+| Hardware report | Separate full-width report page (Hardware report → Modules); background enumeration of Android hardware, camera metadata and visible packages; full JSON save |
 | Vehicle explorer | Background vendor inventory, structured JSON service/receiver/activity metadata, foreground key/system events, TXT/JSON/vendor APK ZIP export |
-| Camera probe | Manually start Camera1 ID 0; diagnostics and release on focus loss/pause or after 20 seconds; no background reopen |
+| Camera probe | Manually start Camera1 ID 0; aspect-fitted preview, shared status/export data, release on focus loss/pause or after 20 seconds; no background reopen |
 | CAN log | Offline classic CAN candump import, ID/bus filter, byte/DLC change counts, timestamp interval statistics, TXT/CSV export, standard OBD-II response candidates |
 | Offline vision | Four-corner projective warp, optional user-measured ground rectangle at nominal 80 px/m, local normalized calibration profile |
 | Historical tiles | Manually enter pixel X/Y/yaw or estimate a small rigid translation and yaw; accumulate only accepted matches; optional ordered sequence stitching; marked history/unknown regions; PNG export |
 | Dashboard simulation | Manual speed/RPM/front-wheel angle, example/adjustable geometry, timed reverse/forward scenario, parking guidance visible only at low simulated speed |
 | BLE discovery | Existing user-initiated short scan only. ESP32 integration is deferred |
+
+### Compact landscape layout
+
+The observed K2401 head unit reports 1024×600 physical pixels (SDK API 29). The home page uses a full-width adaptive module grid and a separate Hardware report page. Vision Lab uses a scrollable independent control column in landscape so the two images retain vertical space; button rows wrap into accessible groups. Camera diagnostics use two rows of controls and aspect-fit preview inside the available space. The closed status and TXT export both report 0.0 FPS, while preserving the last session's frame counts and parameters.
 
 ### Try it without a vehicle
 
@@ -58,10 +62,10 @@ The host regression suite uses only Java:
 ```sh
 mkdir -p build/offline-tests
 CORE=app/src/main/java/com/vehicortex/inspector
-javac -d build/offline-tests "$CORE/CanLog.java" "$CORE/VisionMath.java" "$CORE/GroundPlane.java" "$CORE/RigidMotion.java" "$CORE/ParkingGeometry.java" tests/OfflineCoreTest.java
+javac -d build/offline-tests "$CORE/CanLog.java" "$CORE/VisionMath.java" "$CORE/GroundPlane.java" "$CORE/RigidMotion.java" "$CORE/ParkingGeometry.java" "$CORE/CameraDiagnostics.java" tests/OfflineCoreTest.java
 java -cp build/offline-tests com.vehicortex.inspector.OfflineCoreTest
 ```
 
-The app bounds source photo resolution to 1,600 px, output tiles to 480 px per side, history to 12 tiles, and live diagnostic report display size. Package/hardware enumeration, file IO and rigid matching run off the UI thread; historical PNG export is bounded to 960×960. Host timing is not representative of an Allwinner head unit. Android UI/device/runtime, OEM camera coexistence and actual latency still need validation.
+The app bounds source photo resolution to 1,600 px, output tiles to 480 px per side, history to 12 tiles, and live diagnostic report display size. Package/hardware enumeration, file IO and rigid matching run off the UI thread; historical PNG export is bounded to 960×960. Host timing is not representative of an Allwinner head unit. The v0.4.0-dev APK was exercised on Samsung Galaxy A31 (Android 12/API 31) in portrait and 2400×1080 landscape, including diagnostic camera lifecycle and file exports. The v0.4.1-dev compact layout and FPS fix require a fresh device retest at a simulated 1024×600 and on the actual head unit; OEM coexistence, real signal freshness and vehicle latency remain unverified.
 
 Preserve the original reverse-camera interface. Do not open the diagnostic camera while maneuvering or rely on its timing. If the OEM reverse display response slows, stop the probe; simultaneous use remains unverified. See [vehicle validation](../docs/validation.md).
