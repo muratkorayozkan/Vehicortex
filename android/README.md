@@ -1,6 +1,6 @@
 # Vehicortex development laboratory
 
-**0.6.0-dev** extends the Android laboratory for stationary/bench testing. These prototype screens are not a production launcher, a verified vehicle camera or a driving aid.
+**0.6.1-dev** fixes restoration of a previously recorded or imported dashboard session after process restart. These prototype screens are not a production launcher, a verified vehicle camera or a driving aid.
 
 The launcher icon uses the top-down vehicle/sensor motif from the project cover ([source SVG](../assets/brand/vehicortex-icon.svg)). Android 8+ uses native adaptive foreground/background layers; older and OEM launchers have density-specific square/round PNG resources. The app label and package ID remain unchanged.
 

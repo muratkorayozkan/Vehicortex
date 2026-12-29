@@ -96,6 +96,9 @@ public final class OfflineCoreTest {
         VehicleSession session=new VehicleSession(profile,Arrays.asList(zero,later));
         VehicleSession round=VehicleSession.read(new StringReader(session.csv()));
         expect(round.csv().equals(session.csv()),"session CSV roundtrip");
+        // Android SharedPreferences may add indentation after the last CSV newline.
+        VehicleSession restored=VehicleSession.read(new StringReader(session.csv()+"    "));
+        expect(restored.samples.size()==2&&restored.duration()==2200&&restored.profile.name.equals("Egea bench"),"restore session with XML terminal indentation");
         expect(round.profile.name.equals("Egea bench")&&round.profile.width==1.8,"session geometry");
         expect(round.duration()==2200&&round.latest(2199).timeMs==0,"latest sample binary search");
         expect(round.fresh(1000).gear==VehicleSession.Gear.REVERSE,"fresh at threshold");
@@ -122,7 +125,9 @@ public final class OfflineCoreTest {
                 session.csv().replace("2.65","Infinity"),
                 session.csv().replace("Egea bench","=unsafe"),
                 session.csv().replace("2200,","720001,"),
-                session.csv().replace("time_ms","seconds")
+                session.csv().replace("time_ms","seconds"),
+                session.csv().replace("2200,","    \n2200,"),
+                session.csv()+"    invalid"
         }){
             boolean rejected=false;try{VehicleSession.read(new StringReader(bad));}catch(IllegalArgumentException|java.io.IOException e){rejected=true;}
             expect(rejected,"reject malformed session "+bad.substring(0,Math.min(50,bad.length())));

@@ -89,7 +89,9 @@ final class VehicleSession {
         }
         String[] lines=data.toString().split("\\r?\\n",-1);
         int count=lines.length;
-        if(count>0&&lines[count-1].isEmpty())count--;
+        // XML preferences can indent their closing tag after our final newline.
+        // Accept only one whitespace-only terminal line; sample rows stay strict.
+        if(count>0&&lines[count-1].matches("[ \\t]*"))count--;
         if(count<4||count>MAX_SAMPLES+3||!lines[0].equals(MAGIC)||!lines[2].equals(HEADER))
             throw new IllegalArgumentException("Unsupported session format");
         List<Sample> samples=new ArrayList<>();

@@ -51,7 +51,9 @@ ESP32 BLE/GATT communication is explicitly deferred. Live CAN/OBD acquisition, v
 - [x] GitHub Actions run 52151044707: 84 offline core checks, assembleDebug and lintDebug passed; development APK published ([release](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.5.0-dev-52151044707-1)).
 - [x] v0.6.0-dev A31 (Android 12/API 31) dashboard: demo recording produced 103 samples across 21.3 s; replay advanced to 2.5 s before stopping. Direct Downloads CSV contained the v1 session header, illustrative geometry and 103 data rows (106 lines total).
 - [x] v0.6.0-dev A31 at 1024×600/240 dpi: Camera1 diagnostic returned 1920×1080 NV21 (3,110,400 bytes/frame), 74 changed frames; release reported CLOSED and 0.0 FPS. Direct Downloads camera TXT and full hardware JSON were created; JSON parsed with schema 2 and screen dimensions 1024×600.
-- [ ] On A31 and K2401: check compact dashboard, CSV picker/reopen, scrub/stale gap, named profile persistence, recording stop on background; verify direct Downloads on K2401.
+- [x] A31 v0.6.0-dev, 1024×600/240 dpi: all four dashboard values visible with independent scrolling. CSV reopened 103 samples / 21.3 s; timeline scrub reached 16.5 s. With an intentionally gapped two-sample CSV, at 2.5 s the four values became unknown and replay reported stale (age 2524 ms).
+- [x] A31 v0.6.0-dev, 1024×600/240 dpi: a named profile persisted through force-stop and re-launch; loading it restored wheelbase from 3.87 m to 2.65 m. Backgrounding stopped recording at 18 samples / 3.5 s. Test profile removed and original geometry/display settings restored.
+- [ ] On K2401: check compact dashboard, CSV picker/reopen, scrub/stale gap, named profile persistence, recording stop on background and direct Downloads.
 - [ ] Test OEM reverse camera latency and coexistence separately with the parked vehicle. No vehicle-linked telemetry or actuation added.
 
 ## v0.6.0-dev vision regression gates
@@ -67,3 +69,9 @@ ESP32 BLE/GATT communication is explicitly deferred. Live CAN/OBD acquisition, v
 - [ ] Verify real-photo, same-camera lens profile saving/loading on A31 and K2401; repeat Lens Lab UI, demo fit and PNG export on actual K2401.
 - [ ] Test independent checkerboard views and quantified ground-distance error; full intrinsics and physical camera calibration remain open.
 - [ ] Measure registration error, drift, false accept/reject, runtime and memory on both devices with independent recorded images.
+
+## v0.6.1-dev persistence fix
+
+- [x] A31 v0.6.0-dev reproduced a session restoration failure after process restart: the saved CSV preference contained a trailing indentation-only line, which the strict parser treated as a sample. Exported CSV remained available; reimport worked. Confirmed the failure with a host regression against the previous parser.
+- [x] Source fix accepts one terminal space/tab-only line without accepting interior blank sample rows or nonempty malformed trailing rows. Host suite: 120 checks passed after the fix (Java 21 compiler with source/target 17; CI must verify Java 17/Android build/lint).
+- [ ] Install the v0.6.1-dev APK and verify recorded and imported session restoration after process restart at 1024×600, including stale values. Actual K2401 validation remains open.
