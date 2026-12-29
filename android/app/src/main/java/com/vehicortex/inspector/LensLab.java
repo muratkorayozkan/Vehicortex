@@ -10,6 +10,7 @@ import android.os.Bundle;
 import android.view.*;
 import android.widget.*;
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
 import org.json.JSONObject;
@@ -23,6 +24,7 @@ public class LensLab extends Activity {
     private boolean busy,synthetic,showCorrected;
     private int count;
     private LensModel.Fit fit;
+    private String pendingProfile;
     private TextView status,guide,metrics;
     private GridView image;
     private Button solve,undo,reset,toggle,export,saveProfile,loadProfile;
@@ -39,7 +41,8 @@ public class LensLab extends Activity {
         row=row(controls);solve=button(row,"Fit & correct",v->solve());toggle=button(row,"Original / corrected",v->{showCorrected=!showCorrected;refresh();});
         metrics=new TextView(this);controls.addView(metrics);
         row=row(controls);saveProfile=button(row,"Save lens",v->saveProfile());loadProfile=button(row,"Load lens",v->loadProfile());
-        row=row(controls);export=button(row,"Save corrected PNG",v->ReportFiles.choose(this,2,"Vehicortex-lens-offline.png","image/png"));
+        row=row(controls);button(row,"Lens profile files",v->profileFiles());
+        row=row(controls);export=button(row,"Save corrected PNG",v->chooseImageExport());
         TextView limitation=new TextView(this);limitation.setText("Centered one-coefficient model, not full intrinsics or distance calibration. Validation uses held-out lines on this photo, not an independent camera measurement. Keep the original image.");limitation.setTextColor(0xffa8bbc8);controls.addView(limitation);
         status=new TextView(this);status.setText("Open an upright checkerboard photo or try the generated demo.");controls.addView(status);
         image=new GridView();
@@ -122,35 +125,59 @@ public class LensLab extends Activity {
         if(original==null||count!=LensModel.LINES*3)return;
         invalidateFit();Bitmap b=original;double[] p=clicks.clone();setBusy(true,"Estimating lens model and checking held-out lines…");
         worker.execute(()->{
-            LensModel.Fit candidate=LensModel.fit(p,b.getWidth(),b.getHeight());Bitmap output=null;
+            long start=System.nanoTime();LensModel.Fit candidate=LensModel.fit(p,b.getWidth(),b.getHeight());double fitMs=(System.nanoTime()-start)/1e6;Bitmap output=null;
+            start=System.nanoTime();
             if(candidate.accepted())try{output=rectify(b,candidate.k);}catch(RuntimeException ignored){}
-            final Bitmap result=output;
+            final Bitmap result=output;double remapMs=(System.nanoTime()-start)/1e6;
             runOnUiThread(()->{if(isDestroyed()||isFinishing()){if(result!=null)result.recycle();return;}
                 fit=candidate;corrected=result;showCorrected=result!=null;
-                setBusy(false,result!=null?"Experimental corrected image. Compare original and held-out residuals.":candidate.accepted()?"Remapping failed; no corrected export.":candidate.reason);
+                setBusy(false,result!=null?String.format(Locale.US,"Fit %.1f ms • remap %.1f ms • experimental correction.",fitMs,remapMs):candidate.accepted()?"Remapping failed; no corrected export.":candidate.reason);
             });
         });
     }
     private SharedPreferences prefs(){return getSharedPreferences("offline_lens_v1",MODE_PRIVATE);}
+    private VisionProfile.Lens savedLens()throws Exception{
+        String text=prefs().getString("profile","");
+        if(!text.startsWith("{"))return VisionProfile.lens(text);
+        JSONObject j=new JSONObject(text);if(j.getInt("schema")!=1)throw new IllegalArgumentException("Invalid lens schema");
+        return new VisionProfile.Lens(j.getDouble("k"),j.getDouble("aspect"),j.getDouble("fit_before"),j.getDouble("fit_after"),j.getDouble("hold_before"),j.getDouble("hold_after"));
+    }
     private void saveProfile(){
         if(synthetic||fit==null||!fit.accepted()||corrected==null)return;
         try{
-            JSONObject j=new JSONObject();j.put("schema",1);j.put("k",fit.k);j.put("aspect",(double)original.getWidth()/original.getHeight());
-            j.put("fit_before",fit.trainBefore);j.put("fit_after",fit.trainAfter);j.put("hold_before",fit.testBefore);j.put("hold_after",fit.testAfter);
-            prefs().edit().putString("profile",j.toString()).apply();status.setText("Local lens profile saved. Reuse only with identical camera, crop and orientation.");
+            VisionProfile.Lens profile=new VisionProfile.Lens(fit.k,(double)original.getWidth()/original.getHeight(),fit.trainBefore,fit.trainAfter,fit.testBefore,fit.testAfter);
+            new AlertDialog.Builder(this).setTitle("Save local lens profile?").setMessage("Replaces the saved lens profile. Reuse only with identical camera, crop and orientation.")
+                    .setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{prefs().edit().putString("profile",profile.encode()).apply();status.setText("Local lens profile saved.");}).show();
         }catch(Exception e){status.setText("Profile save failed.");}
     }
     private void loadProfile(){
         if(original==null||synthetic)return;
         try{
-            JSONObject j=new JSONObject(prefs().getString("profile",""));
-            double k=j.getDouble("k"),aspect=j.getDouble("aspect"),a=j.getDouble("fit_before"),b=j.getDouble("fit_after"),c=j.getDouble("hold_before"),d=j.getDouble("hold_after");
-            if(j.getInt("schema")!=1||!LensModel.validK(k)||!GroundPlane.finite(aspect)||Math.abs(aspect/((double)original.getWidth()/original.getHeight())-1)>0.01||
-                !GroundPlane.finite(a)||!GroundPlane.finite(b)||!GroundPlane.finite(c)||!GroundPlane.finite(d)||a<0||b<0||c<0||d<0||b>0.007||d>0.007)
-                throw new IllegalArgumentException();
+            VisionProfile.Lens profile=savedLens();if(!profile.compatible(original.getWidth(),original.getHeight()))throw new IllegalArgumentException();
             new AlertDialog.Builder(this).setTitle("Same camera and crop?").setMessage("Only reuse this experimental profile with identical lens, image crop and orientation. Aspect ratio alone does not establish compatibility.")
-                .setNegativeButton("Cancel",null).setPositiveButton("Apply",(dialog,which)->applySaved(k)).show();
+                .setNegativeButton("Cancel",null).setPositiveButton("Apply",(dialog,which)->applySaved(profile.k)).show();
         }catch(Exception e){status.setText("No compatible local lens profile.");}
+    }
+    private void profileFiles(){
+        String[] options=android.os.Build.VERSION.SDK_INT>=29?new String[]{"Import lens profile","Export saved lens profile","Export to Downloads"}:new String[]{"Import lens profile","Export saved lens profile"};
+        new AlertDialog.Builder(this).setTitle("Lens profile files").setItems(options,(d,w)->{
+            if(w==0){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");try{startActivityForResult(i,3);}catch(Exception e){status.setText("Document picker unavailable.");}}
+            else try{String text=savedLens().encode();if(w==2)ReportFiles.downloads(this,"Vehicortex-lens-profile",".txt","text/plain",text);
+                else{pendingProfile=text;ReportFiles.choose(this,4,"Vehicortex-lens-profile.txt","text/plain");}}
+            catch(Exception e){status.setText("Save a valid lens profile before exporting.");}
+        }).show();
+    }
+    private void importProfile(Uri uri){
+        setBusy(true,"Reading lens profile…");worker.execute(()->{
+            VisionProfile.Lens value=null;try(InputStream in=getContentResolver().openInputStream(uri)){
+                if(in!=null)value=VisionProfile.lens(VisionProfile.read(new InputStreamReader(in,StandardCharsets.UTF_8)));
+            }catch(Exception ignored){}
+            VisionProfile.Lens imported=value;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;
+                setBusy(false,imported==null?"Invalid or incompatible lens profile. Existing settings preserved.":"Lens profile file parsed; review before replacing saved settings.");
+                if(imported!=null)new AlertDialog.Builder(this).setTitle("Import experimental lens profile?").setMessage("Replace the saved lens profile? File values are checked, not independently calibrated. The image will not change until you explicitly load the profile.")
+                        .setNegativeButton("Cancel",null).setPositiveButton("Import",(d,w)->{prefs().edit().putString("profile",imported.encode()).apply();status.setText("Lens profile imported. Load on a matching real photo to apply.");}).show();
+            });
+        });
     }
     private void applySaved(double k){
         invalidateFit();count=0;Bitmap b=original;setBusy(true,"Applying saved experimental lens profile…");
@@ -161,9 +188,26 @@ public class LensLab extends Activity {
             });
         });
     }
+    private void chooseImageExport(){
+        if(corrected==null)return;
+        if(android.os.Build.VERSION.SDK_INT<29){ReportFiles.choose(this,2,"Vehicortex-lens-offline.png","image/png");return;}
+        new AlertDialog.Builder(this).setTitle("Save corrected PNG").setItems(new String[]{"Choose file location","Save to Downloads"},(d,w)->{
+            if(w==0)ReportFiles.choose(this,2,"Vehicortex-lens-offline.png","image/png");else exportImage(null);
+        }).show();
+    }
+    private void exportImage(Uri uri){
+        Bitmap b=corrected;setBusy(true,"Saving offline corrected PNG…");worker.execute(()->{
+            String result;try{if(uri==null)result=ReportFiles.bitmapDownload(this,"Vehicortex-lens-offline",b);
+                else try(OutputStream out=getContentResolver().openOutputStream(uri,"w")){result=out!=null&&b.compress(Bitmap.CompressFormat.PNG,100,out)?"PNG saved. Reopen in Vision Lab and reselect ground corners.":"PNG export failed.";}}
+            catch(Exception e){result="PNG export failed.";}
+            final String outcome=result;runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())setBusy(false,outcome);});
+        });
+    }
     @Override protected void onActivityResult(int request,int response,Intent data){
         super.onActivityResult(request,response,data);
-        if(response!=RESULT_OK||data==null||data.getData()==null||busy)return;Uri uri=data.getData();
+        if(response!=RESULT_OK||data==null||data.getData()==null||busy){if(request==4)pendingProfile=null;return;}Uri uri=data.getData();
+        if(request==3){importProfile(uri);return;}
+        if(request==4){if(pendingProfile!=null)ReportFiles.write(this,uri,pendingProfile);else status.setText("Profile export request expired. Retry from Lens profile files.");pendingProfile=null;return;}
         if(request==1){
             setBusy(true,"Decoding upright photo…");worker.execute(()->{
                 Bitmap b=null;try{b=decode(uri);}catch(Exception ignored){}
@@ -171,12 +215,7 @@ public class LensLab extends Activity {
                     if(loaded!=null)install(loaded,false);setBusy(false,loaded==null?"Photo could not be decoded.":"Mark the first four fit lines, then two holdout lines.");
                 });
             });
-        }else if(request==2&&corrected!=null){
-            Bitmap b=corrected;setBusy(true,"Saving offline corrected PNG…");
-            worker.execute(()->{boolean ok=false;try(OutputStream out=getContentResolver().openOutputStream(uri,"w")){ok=out!=null&&b.compress(Bitmap.CompressFormat.PNG,100,out);}catch(Exception ignored){}
-                final boolean success=ok;runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())setBusy(false,success?"PNG saved. It may be opened in Vision Lab; reselect ground corners.":"PNG export failed.");});
-            });
-        }
+        }else if(request==2&&corrected!=null)exportImage(uri);
     }
     @Override protected void onDestroy(){worker.shutdownNow();super.onDestroy();}
     private class GridView extends View{

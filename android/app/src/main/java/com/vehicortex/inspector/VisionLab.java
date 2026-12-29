@@ -1,6 +1,7 @@
 package com.vehicortex.inspector;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.*;
@@ -9,6 +10,7 @@ import android.os.Bundle;
 import android.view.*;
 import android.widget.*;
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
 import org.json.*;
@@ -17,20 +19,23 @@ public class VisionLab extends Activity {
     private static final int MAX_TILES=12, MAX_PHOTO=1600;
     private Bitmap photo,bev;
     private GroundPlane.Size spec;
+    private VisionProfile.Ground activeGround;
     private final float[] points=new float[8];
     private int corners;
-    private boolean showHistory,busy;
+    private boolean showHistory,showCoverage,busy,synthetic;
+    private HistoryCoverage.Result coverage;
+    private String lastReport,pendingText;
     private TextView message,legend;
     private PhotoView source;
     private MapView map;
     private EditText x,y,angle,widthM,depthM;
-    private Button add,save,saveHistory,estimate;
+    private Button add,save,saveHistory,estimate,coverageButton,reportButton;
     private final ArrayList<Button> controls=new ArrayList<>();
     private final ArrayList<Tile> tiles=new ArrayList<>();
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private static final class Tile {
-        final Bitmap image;final RigidMotion.Pose pose;final boolean measured;
-        Tile(Bitmap b,RigidMotion.Pose p,boolean measured){image=b;pose=p;this.measured=measured;}
+        final Bitmap image;final RigidMotion.Pose pose;final boolean measured;final VisionProfile.Ground ground;
+        Tile(Bitmap b,RigidMotion.Pose p,boolean measured,VisionProfile.Ground ground){image=b;pose=p;this.measured=measured;this.ground=ground;}
     }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
@@ -39,24 +44,28 @@ public class VisionLab extends Activity {
         boolean landscape=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         LinearLayout controlsPanel=new LinearLayout(this);controlsPanel.setOrientation(LinearLayout.VERTICAL);
         LinearLayout row=new LinearLayout(this);controlsPanel.addView(row);
-        button(row,"Open photo",v->pick());button(row,"Demo pair",v->demo());button(row,"Reset corners",v->{corners=0;bev=null;spec=null;refresh();});
+        button(row,"Open photo",v->pick());button(row,"Demo pair",v->demo());button(row,"Reset corners",v->{corners=0;invalidateWarp();refresh();});
         LinearLayout profiles=new LinearLayout(this);controlsPanel.addView(profiles);
         button(profiles,"Warp",v->warp());button(profiles,"Save profile",v->saveProfile());button(profiles,"Load profile",v->loadProfile());
         LinearLayout lensRow=new LinearLayout(this);controlsPanel.addView(lensRow);
-        button(lensRow,"Lens calibration",v->startActivity(new Intent(this,LensLab.class)));
+        button(lensRow,"Lens calibration",v->startActivity(new Intent(this,LensLab.class)));button(lensRow,"Ground profile files",v->profileFiles());
         LinearLayout calibration=new LinearLayout(this);controlsPanel.addView(calibration);
         widthM=field(calibration,"Ground width (m)","0");depthM=field(calibration,"Ground depth (m)","0");
         TextView hint=new TextView(this);hint.setText("Both 0: relative warp. Both 1–6 m: measured rectangle.");controlsPanel.addView(hint);
         LinearLayout pose=new LinearLayout(this);controlsPanel.addView(pose);
         x=field(pose,"X pixels","0");y=field(pose,"Y pixels","0");angle=field(pose,"Yaw °","0");
         LinearLayout match=new LinearLayout(this);controlsPanel.addView(match);
-        estimate=button(match,"Match pose",v->estimate());add=button(match,"Add tile",v->add());button(match,"Clear history",v->{tiles.clear();showHistory=false;refresh();message.setText("History cleared.");});
+        estimate=button(match,"Match pose",v->estimate());add=button(match,"Add tile",v->add());button(match,"Clear history",v->{tiles.clear();coverage=null;showHistory=false;showCoverage=false;refresh();message.setText("History cleared.");});
         LinearLayout exports=new LinearLayout(this);controlsPanel.addView(exports);
         button(exports,"Current / history",v->{showHistory=!showHistory;refresh();});
         button(exports,"Stitch sequence",v->pickSequence());
+        LinearLayout inspection=new LinearLayout(this);controlsPanel.addView(inspection);
+        coverageButton=button(inspection,"Coverage mask",v->{showHistory=true;showCoverage=!showCoverage;refresh();});
+        button(inspection,"Demo sequence",v->demoSequence());
+        reportButton=button(inspection,"Vision report",v->reportFiles());
         LinearLayout png=new LinearLayout(this);controlsPanel.addView(png);
-        save=button(png,"Save warp PNG",v->ReportFiles.choose(this,2,"Vehicortex-warp-offline.png","image/png"));
-        saveHistory=button(png,"Save history PNG",v->ReportFiles.choose(this,3,"Vehicortex-history-not-live.png","image/png"));
+        save=button(png,"Save warp PNG",v->chooseImageExport(false));
+        saveHistory=button(png,"Save history PNG",v->chooseImageExport(true));
         LinearLayout panels=new LinearLayout(this);
         LinearLayout left=new LinearLayout(this);left.setOrientation(LinearLayout.VERTICAL);
         TextView label=new TextView(this);label.setText("Source • tap TL → TR → BR → BL");left.addView(label);
@@ -95,7 +104,7 @@ public class VisionLab extends Activity {
         try{startActivityForResult(i,1);}catch(Exception e){message.setText("Image picker unavailable");}
     }
     private void pickSequence(){
-        if(photo==null||corners!=4||!VisionMath.clockwiseConvex(points)){
+        if(synthetic||photo==null||corners!=4||!VisionMath.clockwiseConvex(points)){
             message.setText("Select a valid ground rectangle first. Sequence photos must have the same camera/crop.");return;
         }
         try{size();}catch(Exception e){message.setText("Invalid ground dimensions.");return;}
@@ -104,20 +113,42 @@ public class VisionLab extends Activity {
     }
     private void refresh(){
         for(Button b:controls)b.setEnabled(!busy);
-        if(!busy){save.setEnabled(bev!=null);add.setEnabled(bev!=null);estimate.setEnabled(bev!=null&&!tiles.isEmpty());saveHistory.setEnabled(!tiles.isEmpty());}
+        for(EditText e:new EditText[]{x,y,angle,widthM,depthM})e.setEnabled(!busy);
+        if(!busy){save.setEnabled(bev!=null);add.setEnabled(bev!=null);estimate.setEnabled(bev!=null&&!tiles.isEmpty());saveHistory.setEnabled(!tiles.isEmpty());coverageButton.setEnabled(!tiles.isEmpty());reportButton.setEnabled(lastReport!=null);}
+        coverageButton.setText(showCoverage?"History images":"Coverage mask");
         String size=spec==null?"":(" • "+spec.width+"×"+spec.height+(spec.measured?" • 80 px/m (user-measured rectangle)":" • unscaled"));
-        legend.setText(showHistory&&!tiles.isEmpty()?"HISTORY • "+tiles.size()+" tiles • dimmer=older • grid=unknown":"Current offline warp"+size);
+        HistoryCoverage.Result mask=historyCoverage();
+        legend.setText(showHistory&&mask!=null?String.format(Locale.US,"%s • %d tiles\nFootprint %.0f%% • unknown %.0f%%",showCoverage?"MASK: teal latest, amber old":"HISTORY: dimmer=older",tiles.size(),mask.percent(mask.latest+mask.older),mask.percent(mask.unknown)):"Current offline warp"+size);
         source.invalidate();map.invalidate();
+    }
+    private void invalidateWarp(){bev=null;spec=null;activeGround=null;showHistory=false;}
+    private HistoryCoverage.Result historyCoverage(){
+        if(tiles.isEmpty())return null;
+        if(coverage==null){ArrayList<HistoryCoverage.Footprint> list=new ArrayList<>();for(Tile t:tiles)list.add(new HistoryCoverage.Footprint(t.image.getWidth(),t.image.getHeight(),t.pose));coverage=HistoryCoverage.measure(list);}
+        return coverage;
     }
     private void setBusy(boolean busy,String status){this.busy=busy;message.setText(status);refresh();}
     private GroundPlane.Size size(){return GroundPlane.output(Double.parseDouble(widthM.getText().toString()),Double.parseDouble(depthM.getText().toString()));}
+    private VisionProfile.Ground selectedGround(){
+        if(photo==null||corners!=4)throw new IllegalArgumentException("Select four corners");
+        double[] normalized=new double[8];for(int i=0;i<8;i++)normalized[i]=points[i]/(double)(i%2==0?photo.getWidth():photo.getHeight());
+        VisionProfile.Ground p=new VisionProfile.Ground((double)photo.getWidth()/photo.getHeight(),Double.parseDouble(widthM.getText().toString()),Double.parseDouble(depthM.getText().toString()),normalized);
+        p.corners(photo.getWidth(),photo.getHeight());return p;
+    }
     private void warp(){
         if(photo==null||corners!=4){message.setText("Select all four corners clockwise.");return;}
         try{
-            GroundPlane.Size target=size();
-            Bitmap b=warpBitmap(photo,points,target);
-            if(b==null){message.setText("Invalid or degenerate ground rectangle.");return;}
-            bev=b;spec=target;showHistory=false;message.setText(target.measured?"Offline BEV at nominal 80 px/m; validate real lens and dimensions.":"Offline perspective warp; no metric calibration.");refresh();
+            VisionProfile.Ground ground=selectedGround();GroundPlane.Size target=ground.size();Bitmap input=photo;float[] quad=ground.corners(input.getWidth(),input.getHeight());boolean demo=synthetic;
+            setBusy(true,"Computing offline perspective warp…");
+            worker.execute(()->{long started=System.nanoTime();Bitmap out=null;try{out=warpBitmap(input,quad,target);}catch(RuntimeException ignored){}
+                Bitmap result=out;double ms=(System.nanoTime()-started)/1e6;
+                runOnUiThread(()->{if(isFinishing()||isDestroyed()){if(result!=null)result.recycle();return;}
+                    if(result==null){setBusy(false,"Invalid or degenerate ground rectangle.");return;}
+                    bev=result;spec=target;activeGround=demo?null:ground;showHistory=false;
+                    lastReport=String.format(Locale.US,"OFFLINE WARP • NOT LIVE\nOutput %d×%d px\nWarp %.2f ms (measured on this device)\n%s\n",target.width,target.height,ms,target.measured?"User-entered dimensions; not physically validated":"Relative warp; unscaled");
+                    setBusy(false,String.format(Locale.US,"Offline warp %.1f ms • %s",ms,target.measured?"nominal 80 px/m, not validated":"unscaled"));
+                });
+            });
         }catch(IllegalArgumentException e){message.setText("Use both dimensions 0, or measured width/depth from 1–6 m.");}
     }
     private static Bitmap warpBitmap(Bitmap source,float[] corners,GroundPlane.Size target){
@@ -128,29 +159,81 @@ public class VisionLab extends Activity {
         Canvas c=new Canvas(b);c.drawColor(Color.BLACK);c.drawBitmap(source,matrix,new Paint(Paint.FILTER_BITMAP_FLAG));return b;
     }
     private SharedPreferences profiles(){return getSharedPreferences("offline_ground_profile",MODE_PRIVATE);}
+    private VisionProfile.Ground savedGround()throws JSONException{
+        String text=profiles().getString("profile","");
+        if(!text.startsWith("{"))return VisionProfile.ground(text);
+        // Read profiles saved by v0.6.x; backups use the versioned portable format.
+        JSONObject j=new JSONObject(text);JSONArray xy=j.getJSONArray("normalized_xy");
+        if(xy.length()!=8)throw new IllegalArgumentException("Invalid profile");double[] p=new double[8];
+        for(int i=0;i<8;i++)p[i]=xy.getDouble(i);
+        return new VisionProfile.Ground(j.getDouble("aspect"),j.getDouble("width_m"),j.getDouble("depth_m"),p);
+    }
     private void saveProfile(){
-        if(photo==null||corners!=4||!VisionMath.clockwiseConvex(points)){message.setText("Select a valid ground rectangle first.");return;}
+        if(synthetic||photo==null||corners!=4){message.setText("Select a valid ground rectangle on a real photo first.");return;}
         try{
-            size();JSONObject j=new JSONObject();j.put("aspect",(double)photo.getWidth()/photo.getHeight());
-            j.put("width_m",Double.parseDouble(widthM.getText().toString()));j.put("depth_m",Double.parseDouble(depthM.getText().toString()));
-            JSONArray xy=new JSONArray();for(int i=0;i<8;i++)xy.put(points[i]/(i%2==0?photo.getWidth():photo.getHeight()));
-            j.put("normalized_xy",xy);profiles().edit().putString("profile",j.toString()).apply();
-            message.setText("Profile saved locally. Reuse only with the same camera, crop and mounting.");
+            VisionProfile.Ground p=selectedGround();
+            new AlertDialog.Builder(this).setTitle("Save local ground profile?").setMessage("Replaces the saved ground profile. Reuse only with the same camera, crop and mounting.")
+                    .setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{profiles().edit().putString("profile",p.encode()).apply();message.setText("Ground profile saved locally.");}).show();
         }catch(Exception e){message.setText("Invalid profile dimensions.");}
     }
     private void loadProfile(){
-        if(photo==null){message.setText("Open an upright photo first.");return;}
+        if(photo==null||synthetic){message.setText("Open a real upright photo first.");return;}
         try{
-            JSONObject j=new JSONObject(profiles().getString("profile",""));double aspect=(double)photo.getWidth()/photo.getHeight();
-            if(Math.abs(j.getDouble("aspect")/aspect-1)>0.01){message.setText("Profile rejected: image aspect ratio differs.");return;}
-            JSONArray xy=j.getJSONArray("normalized_xy");float[] p=new float[8];
-            for(int i=0;i<8;i++){double n=xy.getDouble(i);if(!GroundPlane.finite(n)||n<0||n>1)throw new IllegalArgumentException();p[i]=(float)(n*(i%2==0?photo.getWidth():photo.getHeight()));}
-            if(!VisionMath.clockwiseConvex(p))throw new IllegalArgumentException();
-            GroundPlane.output(j.getDouble("width_m"),j.getDouble("depth_m"));
-            System.arraycopy(p,0,points,0,8);corners=4;bev=null;spec=null;
-            widthM.setText(String.valueOf(j.getDouble("width_m")));depthM.setText(String.valueOf(j.getDouble("depth_m")));
-            message.setText("Profile loaded. Confirm identical camera mounting/crop before Warp.");refresh();
-        }catch(Exception e){message.setText("No valid saved calibration profile.");}
+            VisionProfile.Ground ground=savedGround();float[] p=ground.corners(photo.getWidth(),photo.getHeight());
+            new AlertDialog.Builder(this).setTitle("Same camera and mounting?").setMessage("Aspect ratio alone cannot verify identical camera, lens correction, crop or ground-plane alignment. Confirm before using the saved corners.")
+                    .setNegativeButton("Cancel",null).setPositiveButton("Load",(d,w)->{
+                        System.arraycopy(p,0,points,0,8);corners=4;invalidateWarp();widthM.setText(String.valueOf(ground.width));depthM.setText(String.valueOf(ground.depth));
+                        message.setText("Ground profile loaded. Review corners before Warp.");refresh();
+                    }).show();
+        }catch(Exception e){message.setText("No valid compatible saved calibration profile.");}
+    }
+    private void profileFiles(){
+        String[] options=android.os.Build.VERSION.SDK_INT>=29?new String[]{"Import ground profile","Export saved ground profile","Export to Downloads"}:new String[]{"Import ground profile","Export saved ground profile"};
+        new AlertDialog.Builder(this).setTitle("Ground profile files").setItems(options,(d,which)->{
+            if(which==0){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");try{startActivityForResult(i,5);}catch(Exception e){message.setText("Document picker unavailable.");}}
+            else try{String text=savedGround().encode();if(which==2)ReportFiles.downloads(this,"Vehicortex-ground-profile",".txt","text/plain",text);
+                else{pendingText=text;ReportFiles.choose(this,6,"Vehicortex-ground-profile.txt","text/plain");}}
+            catch(Exception e){message.setText("Save a valid ground profile before exporting.");}
+        }).show();
+    }
+    private void reportFiles(){
+        if(lastReport==null)return;
+        String text=lastReport;
+        String[] options=android.os.Build.VERSION.SDK_INT>=29?new String[]{"Save report TXT","Save to Downloads"}:new String[]{"Save report TXT"};
+        new AlertDialog.Builder(this).setTitle("Offline vision report").setItems(options,(d,w)->{
+            if(w==1)ReportFiles.downloads(this,"Vehicortex-vision-report",".txt","text/plain",text);
+            else{pendingText=text;ReportFiles.choose(this,7,"Vehicortex-vision-report.txt","text/plain");}
+        }).show();
+    }
+    private void chooseImageExport(boolean history){
+        String stage=history?(showCoverage?"Vehicortex-coverage-not-live":"Vehicortex-history-not-live"):"Vehicortex-warp-offline";
+        if(android.os.Build.VERSION.SDK_INT<29){ReportFiles.choose(this,history?3:2,stage+".png","image/png");return;}
+        new AlertDialog.Builder(this).setTitle("Save offline PNG").setItems(new String[]{"Choose file location","Save to Downloads"},(d,w)->{
+            if(w==0)ReportFiles.choose(this,history?3:2,stage+".png","image/png");else exportImage(history,null);
+        }).show();
+    }
+    private void exportImage(boolean history,Uri uri){
+        Bitmap image;String stem=history?(showCoverage?"Vehicortex-coverage-not-live":"Vehicortex-history-not-live"):"Vehicortex-warp-offline";
+        if(history){image=Bitmap.createBitmap(960,960,Bitmap.Config.ARGB_8888);drawHistory(new Canvas(image),960,960,true);}
+        else{image=Bitmap.createBitmap(Math.max(320,bev.getWidth()),bev.getHeight()+32,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(image);c.drawColor(0xff101c26);c.drawBitmap(bev,(image.getWidth()-bev.getWidth())/2f,0,null);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(Color.WHITE);p.setTextSize(16);c.drawText("OFFLINE WARP • NOT LIVE",4,bev.getHeight()+21,p);}
+        setBusy(true,"Saving offline image…");worker.execute(()->{
+            String result;try{if(uri==null)result=ReportFiles.bitmapDownload(this,stem,image);
+                else try(OutputStream out=getContentResolver().openOutputStream(uri,"w")){result=out!=null&&image.compress(Bitmap.CompressFormat.PNG,100,out)?"Offline PNG saved.":"PNG save failed.";}}
+            catch(Exception e){result="PNG save failed.";}finally{image.recycle();}
+            final String outcome=result;runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())setBusy(false,outcome);});
+        });
+    }
+    private void importProfile(Uri uri){
+        setBusy(true,"Reading ground profile…");worker.execute(()->{
+            VisionProfile.Ground value=null;try(InputStream in=getContentResolver().openInputStream(uri)){
+                if(in!=null)value=VisionProfile.ground(VisionProfile.read(new InputStreamReader(in,StandardCharsets.UTF_8)));
+            }catch(Exception ignored){}
+            VisionProfile.Ground imported=value;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;
+                setBusy(false,imported==null?"Invalid or incompatible ground profile. Existing settings preserved.":"Profile file parsed; review before replacing saved profile.");
+                if(imported!=null)new AlertDialog.Builder(this).setTitle("Import ground profile?").setMessage("Replace the saved ground profile only? It will not change this image or current history until you explicitly load and apply it.")
+                        .setNegativeButton("Cancel",null).setPositiveButton("Import",(d,w)->{profiles().edit().putString("profile",imported.encode()).apply();message.setText("Ground profile imported. Open a matching real photo and Load profile to apply.");}).show();
+            });
+        });
     }
     private static int[] luma(Bitmap image,int w,int h){
         Bitmap scaled=Bitmap.createScaledBitmap(image,w,h,true);int[] pixels=new int[w*h];scaled.getPixels(pixels,0,w,0,0,w,h);
@@ -158,7 +241,8 @@ public class VisionLab extends Activity {
         if(scaled!=image)scaled.recycle();return pixels;
     }
     private boolean compatible(Tile tile){
-        return spec!=null&&tile.measured==spec.measured&&tile.image.getWidth()==bev.getWidth()&&tile.image.getHeight()==bev.getHeight();
+        return spec!=null&&tile.measured==spec.measured&&tile.image.getWidth()==bev.getWidth()&&tile.image.getHeight()==bev.getHeight()&&
+                (tile.ground==null?synthetic&&activeGround==null:!synthetic&&tile.ground.sameGeometry(activeGround));
     }
     private static MotionQuality.Result matchBitmaps(Bitmap previous,Bitmap current){
         int w=current.getWidth()/4,h=current.getHeight()/4;
@@ -167,51 +251,72 @@ public class VisionLab extends Activity {
     }
     private void estimate(){
         if(bev==null||tiles.isEmpty())return;Tile last=tiles.get(tiles.size()-1);
-        if(!compatible(last)){message.setText("Match requires the same warp dimensions and measurement mode.");return;}
+        if(!compatible(last)){message.setText("Match requires the same ground profile, warp dimensions and source kind.");return;}
         Bitmap current=bev;setBusy(true,"Multi-scale offline pose and region verification…");
         worker.execute(()->{
-            MotionQuality.Result candidate=null;
+            long started=System.nanoTime();MotionQuality.Result candidate=null;
             try{candidate=matchBitmaps(last.image,current);}catch(RuntimeException ignored){}
-            final MotionQuality.Result match=candidate;
+            final MotionQuality.Result match=candidate;double ms=(System.nanoTime()-started)/1e6;
             runOnUiThread(()->{
                 if(isDestroyed()||isFinishing())return;
-                if(match==null){setBusy(false,"No reliable bounded pose match; enter offsets manually.");return;}
+                if(match==null){lastReport=String.format(Locale.US,"OFFLINE POSE • NOT LIVE\nRejected: no reliable bounded match\nMatch %.2f ms (this device)\n",ms);setBusy(false,String.format(Locale.US,"No reliable pose match (%.1f ms); history unchanged.",ms));return;}
                 RigidMotion.Pose pose=last.pose.compose(new RigidMotion.Pose(match.pose.x*4,match.pose.y*4,match.pose.yaw));
+                if(!poseWithinBounds(pose)){lastReport="OFFLINE POSE • NOT LIVE\nRejected: mosaic bounds reached\n";setBusy(false,"Pose outside mosaic bounds; history unchanged.");return;}
                 x.setText(String.format(Locale.US,"%.1f",pose.x));y.setText(String.format(Locale.US,"%.1f",pose.y));angle.setText(String.format(Locale.US,"%.1f",pose.yaw));
-                setBusy(false,String.format(Locale.US,"Candidate • error %.1f | gap %.1f | agreement %.0f%% | %d/9 regions. Review then Add tile.",match.error,match.gap,match.inliers*100,match.regions));
+                lastReport=String.format(Locale.US,"OFFLINE POSE CANDIDATE • NOT LIVE\nInput warp %d×%d px\nMatch %.2f ms (this device)\n%s\nCandidate only; no measured motion ground truth.\n",current.getWidth(),current.getHeight(),ms,matchLine(match,pose));
+                setBusy(false,String.format(Locale.US,"Candidate • %.1f ms | agreement %.0f%% | %d/9 regions. Review then Add tile.",ms,match.inliers*100,match.regions));
             });
         });
     }
+    private static boolean poseWithinBounds(RigidMotion.Pose p){return GroundPlane.finite(p.x)&&GroundPlane.finite(p.y)&&GroundPlane.finite(p.yaw)&&Math.abs(p.x)<=2000&&Math.abs(p.y)<=2000&&Math.abs(p.yaw)<=360;}
+    private static String matchLine(MotionQuality.Result m,RigidMotion.Pose pose){return String.format(Locale.US,"Relative %.1f / %.1f px / %.1f° | cumulative %.1f / %.1f px / %.1f° | error %.2f | gap %.2f | agreement %.1f%% | %d/9 regions",m.pose.x*4,m.pose.y*4,m.pose.yaw,pose.x,pose.y,pose.yaw,m.error,m.gap,100*m.inliers,m.regions);}
     private void add(){
         if(bev==null||spec==null)return;
-        if(!tiles.isEmpty()&&!compatible(tiles.get(tiles.size()-1))){message.setText("Different dimensions or measurement mode. Clear history before adding.");return;}
+        if(!tiles.isEmpty()&&!compatible(tiles.get(tiles.size()-1))){message.setText("Different ground profile or source kind. Clear history before adding.");return;}
         try{
             double px=Double.parseDouble(x.getText().toString()),py=Double.parseDouble(y.getText().toString()),deg=Double.parseDouble(angle.getText().toString());
-            if(!GroundPlane.finite(px)||!GroundPlane.finite(py)||!GroundPlane.finite(deg)||Math.abs(px)>2000||Math.abs(py)>2000||Math.abs(deg)>360)throw new IllegalArgumentException();
+            RigidMotion.Pose place=new RigidMotion.Pose(px,py,deg);if(!poseWithinBounds(place))throw new IllegalArgumentException();
             if(tiles.size()==MAX_TILES)tiles.remove(0);
-            tiles.add(new Tile(bev,new RigidMotion.Pose(px,py,deg),spec.measured));showHistory=true;
+            tiles.add(new Tile(bev,place,spec.measured,activeGround));coverage=null;showHistory=true;
             message.setText("Offline history only • "+tiles.size()+"/"+MAX_TILES+" tiles • not current surroundings.");refresh();
         }catch(Exception e){message.setText("Offsets: X/Y within ±2000 pixels, yaw within ±360°.");}
     }
     private static Bitmap demoBitmap(int[] values){
+        return grayBitmap(values,96);
+    }
+    private static Bitmap grayBitmap(int[] values,int side){
         int[] colors=new int[values.length];for(int i=0;i<colors.length;i++)colors[i]=Color.rgb(values[i],values[i],values[i]);
-        Bitmap small=Bitmap.createBitmap(colors,96,96,Bitmap.Config.ARGB_8888);
-        Bitmap big=Bitmap.createScaledBitmap(small,384,384,false);small.recycle();return big;
+        Bitmap small=Bitmap.createBitmap(colors,side,side,Bitmap.Config.ARGB_8888);
+        Bitmap big=Bitmap.createScaledBitmap(small,384,384,false);if(big!=small)small.recycle();return big;
     }
     private void demo(){
         int[] ref=RigidMotion.texture(96,96);Bitmap before=demoBitmap(ref);
         Bitmap after=demoBitmap(RigidMotion.syntheticView(ref,96,96,new RigidMotion.Pose(6,-4,6)));
-        tiles.clear();tiles.add(new Tile(before,new RigidMotion.Pose(0,0,0),false));photo=after;bev=after;corners=0;spec=GroundPlane.output(0,0);
-        x.setText("0");y.setText("0");angle.setText("0");widthM.setText("0");depthM.setText("0");showHistory=false;
+        tiles.clear();coverage=null;tiles.add(new Tile(before,new RigidMotion.Pose(0,0,0),false,null));photo=after;bev=after;corners=0;spec=GroundPlane.output(0,0);synthetic=true;activeGround=null;lastReport=null;
+        x.setText("0");y.setText("0");angle.setText("0");widthM.setText("0");depthM.setText("0");showHistory=false;showCoverage=false;
         message.setText("SYNTHETIC reference pair • expected pose +24 px, −16 px, +6°. Press Match pose.");refresh();
+    }
+    private void demoSequence(){
+        setBusy(true,"Running five-frame synthetic motion benchmark…");worker.execute(()->{
+            VisionBenchmark.Result result;ArrayList<Tile> frames=new ArrayList<>();
+            try{result=VisionBenchmark.run();for(VisionBenchmark.Frame f:result.frames)frames.add(new Tile(grayBitmap(f.fine,VisionBenchmark.FINE),f.estimated,false,null));}
+            catch(RuntimeException e){for(Tile t:frames)t.image.recycle();runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())setBusy(false,"Synthetic benchmark failed. Previous history preserved.");});return;}
+            runOnUiThread(()->{if(isFinishing()||isDestroyed()){for(Tile t:frames)t.image.recycle();return;}
+                tiles.clear();tiles.addAll(frames);coverage=null;Tile finalTile=frames.get(frames.size()-1);photo=finalTile.image;bev=photo;
+                spec=GroundPlane.output(0,0);synthetic=true;activeGround=null;corners=0;showHistory=true;showCoverage=false;
+                x.setText(String.format(Locale.US,"%.1f",finalTile.pose.x));y.setText(String.format(Locale.US,"%.1f",finalTile.pose.y));angle.setText(String.format(Locale.US,"%.1f",finalTile.pose.yaw));widthM.setText("0");depthM.setText("0");
+                long bytes=0;for(Tile t:frames)bytes+=t.image.getAllocationByteCount();lastReport=result.report+String.format(Locale.US,"Retained tile bitmap allocation: %d bytes (not total process memory)%n",bytes);
+                setBusy(false,String.format(Locale.US,"SYNTHETIC %d/5 placed • max drift %.2f px / %.2f° • report available",frames.size(),result.maxErrorPx,result.maxYawError));
+            });
+        });
     }
     private Bitmap decode(Uri uri) throws IOException{
         BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;
         try(InputStream in=getContentResolver().openInputStream(uri)){BitmapFactory.decodeStream(in,null,o);}
         if(o.outWidth<=0||o.outHeight<=0)throw new IOException("Invalid image");
-        int n=1;while(Math.max(o.outWidth,o.outHeight)/n>MAX_PHOTO)n*=2;
+        int n=1;while(Math.max(o.outWidth,o.outHeight)/(double)n>MAX_PHOTO)n*=2;
         o.inJustDecodeBounds=false;o.inSampleSize=n;
-        try(InputStream in=getContentResolver().openInputStream(uri)){Bitmap b=BitmapFactory.decodeStream(in,null,o);if(b==null)throw new IOException("Decode failed");return b;}
+        try(InputStream in=getContentResolver().openInputStream(uri)){Bitmap b=BitmapFactory.decodeStream(in,null,o);if(b==null)throw new IOException("Decode failed");if(b.getWidth()<2||b.getHeight()<2||Math.max(b.getWidth(),b.getHeight())>MAX_PHOTO){b.recycle();throw new IOException("Invalid image dimensions");}return b;}
     }
     private String displayName(Uri uri){
         try(android.database.Cursor c=getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){
@@ -223,17 +328,15 @@ public class VisionLab extends Activity {
         NamedImage(Uri uri,String name){this.uri=uri;this.name=name;}
     }
     private void stitch(Intent data){
-        if(photo==null||corners!=4)return;
+        if(synthetic||photo==null||corners!=4)return;
         ArrayList<Uri> selected=new ArrayList<>();
         if(data.getClipData()!=null){for(int i=0;i<data.getClipData().getItemCount()&&i<=MAX_TILES;i++){
             Uri uri=data.getClipData().getItemAt(i).getUri();if(uri!=null)selected.add(uri);
         }}else if(data.getData()!=null)selected.add(data.getData());
         if(selected.size()<2||selected.size()>MAX_TILES){message.setText("Select 2–12 images with chronological filenames (001, 002…).");return;}
-        GroundPlane.Size target;
-        try{target=size();}catch(Exception e){message.setText("Invalid dimensions.");return;}
-        final float[] normalized=points.clone();
-        for(int i=0;i<8;i++)normalized[i]/=i%2==0?photo.getWidth():photo.getHeight();
-        final double aspect=(double)photo.getWidth()/photo.getHeight();
+        VisionProfile.Ground ground;
+        try{ground=selectedGround();}catch(Exception e){message.setText("Invalid ground profile or dimensions.");return;}
+        GroundPlane.Size target=ground.size();
         setBusy(true,"Stitching new offline sequence by filename…");
         worker.execute(()->{
             ArrayList<NamedImage> ordered=new ArrayList<>();
@@ -245,43 +348,53 @@ public class VisionLab extends Activity {
                 }
             }
             ArrayList<Tile> accepted=new ArrayList<>();String result="Completed offline sequence.";
-            for(NamedImage item:ordered){
+            long totalStart=System.nanoTime();StringBuilder report=new StringBuilder("OFFLINE SEQUENCE • NOT LIVE\nOrder: unique visible filenames sorted lexicographically, no verified capture timestamps.\nPixels/yaw are estimated, not ground truth.\n");
+            report.append(String.format(Locale.US,"Warp %d×%d px | %s\n",target.width,target.height,target.measured?"nominal 80 px/m (unverified)":"unscaled"));
+            int ordinal=0;for(NamedImage item:ordered){
                 if(Thread.currentThread().isInterrupted())return;
+                ordinal++;report.append("Frame ").append(ordinal).append(": ");
                 Bitmap full=null,warped=null;
                 try{
-                    full=decode(item.uri);
-                    if(Math.abs(((double)full.getWidth()/full.getHeight())/aspect-1)>0.01){result="Stopped: different image aspect ratio.";break;}
-                    float[] q=normalized.clone();for(int i=0;i<8;i++)q[i]*=i%2==0?full.getWidth():full.getHeight();
-                    warped=warpBitmap(full,q,target);
+                    long start=System.nanoTime();full=decode(item.uri);report.append(String.format(Locale.US,"decode %.2f ms | ",(System.nanoTime()-start)/1e6));
+                    float[] q;try{q=ground.corners(full.getWidth(),full.getHeight());}catch(IllegalArgumentException e){result="Stopped: incompatible image aspect or ground corners.";break;}
+                    start=System.nanoTime();warped=warpBitmap(full,q,target);report.append(String.format(Locale.US,"warp %.2f ms | ",(System.nanoTime()-start)/1e6));
                     if(warped==null){result="Stopped: invalid ground transform.";break;}
                     RigidMotion.Pose pose=new RigidMotion.Pose(0,0,0);
                     if(!accepted.isEmpty()){
-                        Tile prior=accepted.get(accepted.size()-1);MotionQuality.Result m=matchBitmaps(prior.image,warped);
+                        Tile prior=accepted.get(accepted.size()-1);start=System.nanoTime();MotionQuality.Result m=matchBitmaps(prior.image,warped);report.append(String.format(Locale.US,"match %.2f ms | ",(System.nanoTime()-start)/1e6));
                         if(m==null){result="Stopped at an uncertain match; remaining frames not placed.";break;}
                         pose=prior.pose.compose(new RigidMotion.Pose(m.pose.x*4,m.pose.y*4,m.pose.yaw));
-                        if(Math.abs(pose.x)>2000||Math.abs(pose.y)>2000){result="Stopped: mosaic bounds reached.";break;}
-                    }
-                    accepted.add(new Tile(warped,pose,target.measured));warped=null;
+                        if(!poseWithinBounds(pose)){result="Stopped: mosaic bounds reached.";break;}
+                        report.append(matchLine(m,pose));
+                    }else report.append("Anchor frame");
+                    report.append('\n');accepted.add(new Tile(warped,pose,target.measured,ground));warped=null;
                 }catch(Exception e){result="Stopped: image or matching error ("+e.getClass().getSimpleName()+").";break;}
                 finally{if(full!=null)full.recycle();if(warped!=null)warped.recycle();}
             }
             final String summary=result;
+            if(accepted.size()<ordered.size())report.append("REJECTED: ").append(summary).append('\n');
+            double elapsed=(System.nanoTime()-totalStart)/1e6;report.append(String.format(Locale.US,"\nPlaced %d/%d | total %.2f ms (this device)\n",accepted.size(),ordered.size(),elapsed));
+            if(!accepted.isEmpty()){ArrayList<HistoryCoverage.Footprint> footprints=new ArrayList<>();long bytes=0;for(Tile t:accepted){footprints.add(new HistoryCoverage.Footprint(t.image.getWidth(),t.image.getHeight(),t.pose));bytes+=t.image.getAllocationByteCount();}HistoryCoverage.Result cov=HistoryCoverage.measure(footprints);report.append(String.format(Locale.US,"Fitted footprint grid: latest %.1f%% | older %.1f%% | unknown %.1f%% (approximate, not physical area)\nRetained tile bitmap allocation: %d bytes (not total process memory)\n",cov.percent(cov.latest),cov.percent(cov.older),cov.percent(cov.unknown),bytes));}
+            final String finishedReport=report.toString();
             runOnUiThread(()->{
-                if(isFinishing()||isDestroyed())return;
+                if(isFinishing()||isDestroyed()){for(Tile t:accepted)t.image.recycle();return;}
+                lastReport=finishedReport;
                 if(accepted.isEmpty()){setBusy(false,summary+" Prior history preserved.");return;}
-                tiles.clear();tiles.addAll(accepted);spec=target;bev=accepted.get(accepted.size()-1).image;showHistory=true;
+                tiles.clear();tiles.addAll(accepted);coverage=null;spec=target;activeGround=ground;bev=accepted.get(accepted.size()-1).image;showHistory=true;showCoverage=false;
                 RigidMotion.Pose pose=accepted.get(accepted.size()-1).pose;
                 x.setText(String.format(Locale.US,"%.1f",pose.x));y.setText(String.format(Locale.US,"%.1f",pose.y));angle.setText(String.format(Locale.US,"%.1f",pose.yaw));
-                setBusy(false,summary+" "+accepted.size()+"/"+ordered.size()+" placed • HISTORY ONLY.");
+                setBusy(false,String.format(Locale.US,"%s %d/%d placed • %.0f ms • HISTORY ONLY.",summary,accepted.size(),ordered.size(),elapsed));
             });
         });
     }
     @Override protected void onActivityResult(int request,int response,Intent data){
         super.onActivityResult(request,response,data);
-        if(response!=RESULT_OK||data==null||busy)return;
+        if(response!=RESULT_OK||data==null||busy){if(request==6||request==7)pendingText=null;return;}
         if(request==4){stitch(data);return;}
         if(data.getData()==null)return;
         Uri uri=data.getData();
+        if(request==5){importProfile(uri);return;}
+        if(request==6||request==7){if(pendingText!=null)ReportFiles.write(this,uri,pendingText);else message.setText("Export request expired. Retry from profile files or Vision report.");pendingText=null;return;}
         if(request==1){
             setBusy(true,"Decoding upright source photo…");
             worker.execute(()->{
@@ -289,18 +402,10 @@ public class VisionLab extends Activity {
                 try{b=decode(uri);}catch(Exception ignored){}
                 Bitmap loaded=b;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;
                     if(loaded==null){setBusy(false,"Photo could not be decoded.");return;}
-                    photo=loaded;corners=0;bev=null;spec=null;showHistory=false;setBusy(false,"Select corners TL → TR → BR → BL, or load a profile.");
+                    photo=loaded;corners=0;synthetic=false;invalidateWarp();lastReport=null;setBusy(false,"Select corners TL → TR → BR → BL, or load a profile.");
                 });
             });
-        }else if((request==2&&bev!=null)||(request==3&&!tiles.isEmpty())){
-            Bitmap image;
-            if(request==3){image=Bitmap.createBitmap(960,960,Bitmap.Config.ARGB_8888);drawHistory(new Canvas(image),960,960,true);}
-            else{image=Bitmap.createBitmap(Math.max(320,bev.getWidth()),bev.getHeight()+32,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(image);c.drawColor(0xff101c26);c.drawBitmap(bev,(image.getWidth()-bev.getWidth())/2f,0,null);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(Color.WHITE);p.setTextSize(16);c.drawText("OFFLINE WARP • NOT LIVE",4,bev.getHeight()+21,p);}
-            setBusy(true,"Saving offline image…");
-            worker.execute(()->{boolean ok=false;try(OutputStream out=getContentResolver().openOutputStream(uri,"w")){ok=out!=null&&image.compress(Bitmap.CompressFormat.PNG,100,out);}catch(Exception ignored){}
-                image.recycle();boolean success=ok;runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())setBusy(false,success?"Offline PNG saved.":"PNG save failed.");});
-            });
-        }
+        }else if((request==2&&bev!=null)||(request==3&&!tiles.isEmpty()))exportImage(request==3,uri);
     }
     @Override protected void onDestroy(){worker.shutdownNow();super.onDestroy();}
     private class PhotoView extends View{
@@ -320,7 +425,7 @@ public class VisionLab extends Activity {
         @Override public boolean onTouchEvent(MotionEvent e){
             if(e.getAction()==MotionEvent.ACTION_UP&&!busy&&photo!=null&&corners<4&&rect.contains(e.getX(),e.getY())){
                 points[2*corners]=(e.getX()-rect.left)*photo.getWidth()/rect.width();points[2*corners+1]=(e.getY()-rect.top)*photo.getHeight()/rect.height();
-                corners++;bev=null;spec=null;showHistory=false;message.setText("Selected "+corners+"/4 • TL → TR → BR → BL");refresh();performClick();
+                corners++;invalidateWarp();message.setText("Selected "+corners+"/4 • TL → TR → BR → BL");refresh();performClick();
             }return true;
         }
         @Override public boolean performClick(){super.performClick();return true;}
@@ -328,22 +433,30 @@ public class VisionLab extends Activity {
     private final Paint mapPaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     private final RectF tileRect=new RectF();
     private void grid(Canvas c,int w,int h){
-        c.drawColor(0xff101c26);mapPaint.setColor(0xff25384a);mapPaint.setStrokeWidth(1);
+        c.drawColor(0xff101c26);mapPaint.setColorFilter(null);mapPaint.setAlpha(255);mapPaint.setStyle(Paint.Style.FILL);mapPaint.setColor(0xff25384a);mapPaint.setStrokeWidth(1);
         for(int a=0;a<w;a+=32)c.drawLine(a,0,a,h,mapPaint);for(int a=0;a<h;a+=32)c.drawLine(0,a,w,a,mapPaint);
     }
     private void drawHistory(Canvas c,int w,int h,boolean export){
-        grid(c,w,h);if(tiles.isEmpty())return;
-        float radius=1;for(Tile t:tiles)radius=(float)Math.max(radius,Math.max(Math.abs(t.pose.x),Math.abs(t.pose.y))+Math.hypot(t.image.getWidth(),t.image.getHeight())/2+24);
-        float scale=Math.min(w,h)/(2*radius);if(scale<=0)return;
-        c.save();c.translate(w/2f,h/2f);c.scale(scale,scale);
+        grid(c,w,h);HistoryCoverage.Result mask=historyCoverage();if(mask==null)return;
+        float scale=(float)(Math.min(w,h)/mask.side);if(scale<=0)return;
+        c.save();c.translate(w/2f,h/2f);c.scale(scale,scale);c.translate((float)-mask.centerX,(float)-mask.centerY);
+        float extent=(float)(mask.side/2);mapPaint.setColor(0xff4c6271);mapPaint.setStyle(Paint.Style.STROKE);mapPaint.setStrokeWidth(1/scale);
+        c.drawRect((float)mask.centerX-extent,(float)mask.centerY-extent,(float)mask.centerX+extent,(float)mask.centerY+extent,mapPaint);mapPaint.setStyle(Paint.Style.FILL);
         for(int i=0;i<tiles.size();i++){
             Tile t=tiles.get(i);boolean latest=i==tiles.size()-1;
             float tw=t.image.getWidth()/2f,th=t.image.getHeight()/2f;tileRect.set(-tw,-th,tw,th);
             c.save();c.translate((float)t.pose.x,(float)t.pose.y);c.rotate((float)t.pose.yaw);
-            mapPaint.setAlpha(latest?255:Math.max(45,150-(tiles.size()-1-i)*10));c.drawBitmap(t.image,null,tileRect,mapPaint);
+            if(showCoverage){mapPaint.setColor(latest?0xff00bba0:0xffaa7736);c.drawRect(tileRect,mapPaint);}
+            else{
+                int light=latest?255:Math.max(70,170-(tiles.size()-1-i)*9);
+                // Draw opaque footprints. Dimming colors (rather than alpha) prevents ghosting and visible grid in observed areas.
+                mapPaint.setColor(Color.WHITE);mapPaint.setAlpha(255);mapPaint.setColorFilter(latest?null:new LightingColorFilter(Color.rgb(light,light,light),0));
+                c.drawBitmap(t.image,null,tileRect,mapPaint);mapPaint.setColorFilter(null);
+            }
             mapPaint.setColor(latest?0xff00ebbc:0xffffb900);mapPaint.setStyle(Paint.Style.STROKE);mapPaint.setStrokeWidth(2/scale);c.drawRect(tileRect,mapPaint);mapPaint.setStyle(Paint.Style.FILL);c.restore();
         }
-        c.restore();mapPaint.setColor(0xfff7d58a);mapPaint.setTextSize(export?26:dp(16));c.drawText("HISTORY ONLY • NOT LIVE",8,export?33:dp(20),mapPaint);
+        c.restore();mapPaint.setColor(0xfff7d58a);mapPaint.setTextSize(export?26:dp(11));c.drawText(export?"HISTORY ONLY • NOT LIVE":"NOT LIVE",8,export?33:dp(16),mapPaint);
+        if(export){mapPaint.setColor(0xff101c26);c.drawRect(0,h-36,w,h,mapPaint);mapPaint.setColor(0xfff7d58a);mapPaint.setTextSize(20);c.drawText(String.format(Locale.US,"%s | latest %.0f%% • older %.0f%% • unknown %.0f%%",showCoverage?"FOOTPRINT MASK (teal/latest, amber/older)":"FITTED FOOTPRINTS",mask.percent(mask.latest),mask.percent(mask.older),mask.percent(mask.unknown)),8,h-12,mapPaint);}
     }
     private class MapView extends View{
         MapView(){super(VisionLab.this);}

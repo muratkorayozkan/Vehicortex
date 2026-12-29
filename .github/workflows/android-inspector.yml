@@ -64,7 +64,7 @@ jobs:
         run: |
           mkdir -p build/offline-tests
           CORE=app/src/main/java/com/vehicortex/inspector
-          javac -d build/offline-tests "$CORE/CanLog.java" "$CORE/VisionMath.java" "$CORE/GroundPlane.java" "$CORE/RigidMotion.java" "$CORE/ParkingGeometry.java" "$CORE/CameraDiagnostics.java" "$CORE/VehicleSession.java" "$CORE/LensModel.java" "$CORE/MotionQuality.java" tests/OfflineCoreTest.java
+          javac -d build/offline-tests "$CORE/CanLog.java" "$CORE/VisionMath.java" "$CORE/GroundPlane.java" "$CORE/RigidMotion.java" "$CORE/ParkingGeometry.java" "$CORE/CameraDiagnostics.java" "$CORE/VehicleSession.java" "$CORE/LensModel.java" "$CORE/MotionQuality.java" "$CORE/HistoryCoverage.java" "$CORE/VisionProfile.java" "$CORE/VisionBenchmark.java" tests/OfflineCoreTest.java
           set -o pipefail
           java -cp build/offline-tests com.vehicortex.inspector.OfflineCoreTest | tee "$RUNNER_TEMP/vehicortex-offline-tests.txt"
       - name: Build and lint

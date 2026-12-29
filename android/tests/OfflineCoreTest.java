@@ -13,6 +13,12 @@ public final class OfflineCoreTest {
         for(int y=0;y<h*2;y++)for(int x=0;x<w*2;x++)out[y*w*2+x]=a[(y/2)*w+x/2];
         return out;
     }
+    private static int[] halfPixels(int[] a,int w,int h){
+        int[] out=new int[w*h/4];
+        for(int y=0;y<h/2;y++)for(int x=0;x<w/2;x++){
+            int i=2*y*w+2*x;out[y*(w/2)+x]=(a[i]+a[i+1]+a[i+w]+a[i+w+1]+2)/4;
+        }return out;
+    }
     public static void main(String[] args)throws Exception{
         CanLog.Frame f=CanLog.parse("(1.25) can0 123#00A1FF");
         expect(f!=null&&f.time.equals("1.25")&&f.hex().equals("00A1FF"),"compact candump");
@@ -187,6 +193,47 @@ public final class OfflineCoreTest {
         expect(MotionQuality.estimate(texture,after,96,96,12,doublePixels(texture,96,96),damaged)==null,"reject inconsistent fine-scale regions");
         expect(MotionQuality.estimate(new int[96*96],new int[96*96],96,96,12,new int[192*192],new int[192*192])==null,"reject blank multiscale match");
         expect(MotionQuality.estimate(texture,after,96,96,12,new int[1],new int[1])==null,"reject invalid fine data");
+        int[] fineReference=RigidMotion.texture(192,192);
+        int[] fineShifted=RigidMotion.syntheticView(fineReference,192,192,new RigidMotion.Pose(12.5,-7.5,5.5));
+        MotionQuality.Result fractional=MotionQuality.estimate(halfPixels(fineReference,192,192),halfPixels(fineShifted,192,192),96,96,12,fineReference,fineShifted);
+        expect(fractional!=null,"fractional pose accepted");
+        expect(Math.abs(fractional.pose.x-6.25)<0.24&&Math.abs(fractional.pose.y+3.75)<0.24&&Math.abs(fractional.pose.yaw-5.5)<0.49,"recover fractional translation and yaw");
+        HistoryCoverage.Footprint one=new HistoryCoverage.Footprint(100,100,new RigidMotion.Pose(0,0,0));
+        HistoryCoverage.Footprint two=new HistoryCoverage.Footprint(100,100,new RigidMotion.Pose(80,0,0));
+        HistoryCoverage.Result cover=HistoryCoverage.measure(Arrays.asList(one,two));
+        expect(cover.ownerAt(40,0)==2,"newest footprint owns the overlap");
+        expect(cover.ownerAt(-30,0)==1&&cover.ownerAt(140,0)==0,"historical and unknown footprint are distinct");
+        expect(cover.latest>0&&cover.older>0&&cover.unknown>0&&cover.latest+cover.older+cover.unknown==HistoryCoverage.GRID*HistoryCoverage.GRID,"coverage counts partition fitted map");
+        HistoryCoverage.Result rotated=HistoryCoverage.measure(Arrays.asList(new HistoryCoverage.Footprint(100,20,new RigidMotion.Pose(0,0,90))));
+        expect(rotated.ownerAt(0,40)==1&&rotated.ownerAt(40,0)==0,"rotated footprint ownership");
+        expect(HistoryCoverage.measure(Arrays.asList(one,one)).older==0,"identical latest footprint replaces older");
+        VisionProfile.Ground ground=new VisionProfile.Ground(4.0/3,3,5,new double[]{.1,.2,.9,.2,.8,.9,.2,.9});
+        VisionProfile.Ground restoredGround=VisionProfile.ground(ground.encode());
+        expect(ground.sameGeometry(restoredGround)&&restoredGround.size().width==240&&restoredGround.size().height==400,"ground profile portable round trip");
+        float[] actual=restoredGround.corners(800,600);
+        expect(Math.abs(actual[0]-80)<.01&&Math.abs(actual[1]-120)<.01,"normalized corners restored at target dimensions");
+        boolean aspectRejected=false;try{restoredGround.corners(800,800);}catch(IllegalArgumentException ex){aspectRejected=true;}
+        expect(aspectRejected,"ground aspect mismatch rejected");
+        VisionProfile.Ground different=new VisionProfile.Ground(4.0/3,3,5,new double[]{.12,.2,.9,.2,.8,.9,.2,.9});
+        expect(!ground.sameGeometry(different),"different ground calibration cannot be mixed");
+        VisionProfile.Lens lensBackup=new VisionProfile.Lens(-.22,4.0/3,.012,.001,.010,.001);
+        VisionProfile.Lens lensRestored=VisionProfile.lens(lensBackup.encode());
+        expect(lensRestored.k==-.22&&lensRestored.compatible(800,600)&&!lensRestored.compatible(800,800),"lens backup round trip and aspect gate");
+        for(String invalidProfile:new String[]{ground.encode().replace("v1","v2"),ground.encode().replace(",0.1,",",NaN,"),ground.encode().replace(",0.9,0.2",",0.2,0.9"),ground.encode()+"extra",lensBackup.encode()}){
+            boolean rejected=false;try{VisionProfile.ground(invalidProfile);}catch(IllegalArgumentException ex){rejected=true;}
+            expect(rejected,"reject invalid or wrong-type ground backup");
+        }
+        boolean badLens=false;try{VisionProfile.lens(lensBackup.encode().replace(",-0.22,",",0.9,"));}catch(IllegalArgumentException ex){badLens=true;}
+        expect(badLens,"reject lens coefficient outside allowed range");
+        boolean badResidual=false;try{new VisionProfile.Lens(-.22,4.0/3,.012,.001,.010,.009);}catch(IllegalArgumentException ex){badResidual=true;}
+        expect(badResidual,"reject lens with unacceptable residual");
+        boolean tooLongProfile=false;try{VisionProfile.read(new StringReader("x".repeat(VisionProfile.MAX_CHARS+1)));}catch(java.io.IOException ex){tooLongProfile=true;}
+        expect(tooLongProfile,"bounded portable profile input");
+        VisionBenchmark.Result bench=VisionBenchmark.run();
+        System.out.println(bench.report);
+        expect(bench.frames.size()==5,"synthetic ordered sequence placed all five frames");
+        expect(bench.maxErrorPx<=4&&bench.maxYawError<=1.5,"synthetic cumulative pose drift within test bounds");
+        System.out.printf(java.util.Locale.US,"Synthetic sequence max position error %.2f px, yaw error %.2f°, %d/5 placed%n",bench.maxErrorPx,bench.maxYawError,bench.frames.size());
         System.out.println("PASS: "+checks+" offline core checks");
     }
 }

@@ -25,7 +25,7 @@ final class MotionQuality {
         int margin=radius*2+(int)Math.ceil(Math.hypot(fw/2.0,fh/2.0)*Math.sin(Math.toRadians(13)))+4;
         if(fw-2*margin<24||fh-2*margin<24)return null;
         int baseX=(int)Math.round(seed.pose.x*2),baseY=(int)Math.round(seed.pose.y*2),baseYaw=(int)Math.round(seed.pose.yaw);
-        double best=Double.POSITIVE_INFINITY;int bx=baseX,by=baseY,ba=baseYaw;
+        double best=Double.POSITIVE_INFINITY,bx=baseX,by=baseY,ba=baseYaw;
         for(int yaw=baseYaw-1;yaw<=baseYaw+1;yaw++)
             for(int dy=baseY-2;dy<=baseY+2;dy++)for(int dx=baseX-2;dx<=baseX+2;dx++){
                 if(Math.abs(dx)>=radius*2||Math.abs(dy)>=radius*2||Math.abs(yaw)>=12)continue;
@@ -33,12 +33,21 @@ final class MotionQuality {
                 if(score.error<best){best=score.error;bx=dx;by=dy;ba=yaw;}
             }
         if(!GroundPlane.finite(best))return null;
+        // Refine within one fine-grid half-pixel/half-degree of the best integer
+        // candidate. At the full warp scale this is a 1-pixel translation step.
+        double ix=bx,iy=by,ia=ba;
+        for(int ay=-1;ay<=1;ay++)for(int yy=-1;yy<=1;yy++)for(int xx=-1;xx<=1;xx++){
+            double dx=ix+xx*0.5,dy=iy+yy*0.5,yaw=ia+ay*0.5;
+            if(Math.abs(dx)>=radius*2||Math.abs(dy)>=radius*2||Math.abs(yaw)>=12)continue;
+            Score candidate=score(fineA,fineB,fw,fh,margin,dx,dy,yaw,false);
+            if(candidate.error<best){best=candidate.error;bx=dx;by=dy;ba=yaw;}
+        }
         Score verified=score(fineA,fineB,fw,fh,margin,bx,by,ba,true);
         if(verified.error>23||verified.inliers<0.70||verified.regions<6)return null;
         // All four quadrants need evidence; passing regions are checked inside score.
         return new Result(new RigidMotion.Pose(bx/2.0,by/2.0,ba),verified.error,seed.gap,verified.inliers,verified.regions);
     }
-    private static Score score(int[] a,int[] b,int w,int h,int margin,int dx,int dy,int yaw,boolean validate){
+    private static Score score(int[] a,int[] b,int w,int h,int margin,double dx,double dy,double yaw,boolean validate){
         double cx=(w-1)/2.0,cy=(h-1)/2.0,c=Math.cos(Math.toRadians(yaw)),s=Math.sin(Math.toRadians(yaw));
         double error=0;int n=0,inliers=0,regions=0;boolean[] quadrants=new boolean[4];
         int spanX=w-2*margin,spanY=h-2*margin;

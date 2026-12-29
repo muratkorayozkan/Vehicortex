@@ -3,6 +3,7 @@ package com.vehicortex.inspector;
 import android.app.Activity;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -12,6 +13,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 
 final class ReportFiles {
+    private interface Payload {void write(OutputStream out)throws IOException;}
     static void choose(Activity a,int request,String name,String mime){
         Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(mime);i.putExtra(Intent.EXTRA_TITLE,name);
         try{a.startActivityForResult(i,request);}catch(Exception e){Toast.makeText(a,"Document picker unavailable",Toast.LENGTH_LONG).show();}
@@ -32,10 +34,15 @@ final class ReportFiles {
     }
     static void downloads(Activity a,String stem,String extension,String mime,String payload){
         if(Build.VERSION.SDK_INT<29){notify(a,"Use document picker on Android 9 or older");return;}
-        new Thread(()->saveDownload(a,stem,extension,mime,payload),"downloads-save").start();
+        new Thread(()->notify(a,saveDownload(a,stem,extension,mime,out->out.write(payload.getBytes(StandardCharsets.UTF_8)))),"downloads-save").start();
+    }
+    /** Called on a worker; caller owns and retains the bitmap until this returns. */
+    static String bitmapDownload(Activity a,String stem,Bitmap bitmap){
+        if(Build.VERSION.SDK_INT<29)return "Use document picker on Android 9 or older";
+        return saveDownload(a,stem,".png","image/png",out->{if(!bitmap.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException("PNG compression failed");});
     }
     @android.annotation.TargetApi(29)
-    private static void saveDownload(Activity a,String stem,String extension,String mime,String payload){
+    private static String saveDownload(Activity a,String stem,String extension,String mime,Payload payload){
         Uri uri=null;String result;
         String filename=stem+"-"+System.currentTimeMillis()+"-"+java.util.UUID.randomUUID().toString().substring(0,8)+extension;
         try{
@@ -45,7 +52,7 @@ final class ReportFiles {
             values.put(MediaStore.MediaColumns.IS_PENDING,1);
             uri=a.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
             if(uri==null)throw new IOException("No download URI");
-            writePayload(a,uri,payload);
+            try(OutputStream out=a.getContentResolver().openOutputStream(uri,"w")){if(out==null)throw new IOException("No output stream");payload.write(out);}
             ContentValues ready=new ContentValues();ready.put(MediaStore.MediaColumns.IS_PENDING,0);
             if(a.getContentResolver().update(uri,ready,null,null)<1)throw new IOException("Unable to publish download");
             result="Saved to Download/Vehicortex: "+filename;
@@ -53,7 +60,7 @@ final class ReportFiles {
             if(uri!=null)try{a.getContentResolver().delete(uri,null,null);}catch(Exception ignored){}
             result="Downloads failed: "+e.getClass().getSimpleName();
         }
-        notify(a,result);
+        return result;
     }
     private static void notify(Activity a,String message){
         a.runOnUiThread(()->{if(!a.isDestroyed())Toast.makeText(a,message,Toast.LENGTH_LONG).show();});

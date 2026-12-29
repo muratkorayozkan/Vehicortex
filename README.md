@@ -10,7 +10,7 @@ Vehicortex is an automotive intelligence platform in development for aftermarket
 
 ## Project status
 
-Research and development. The Android development laboratory (0.6.1-dev source) includes hardware discovery, manual camera diagnostics, vendor APK/report export, offline CAN-log analysis and CSV export, measured ground-plane perspective experiments, experimental radial lens correction, two-scale image pose matching and historical stitching, and an offline cockpit with synthetic recording, CSV replay, local geometry profiles and direct Downloads exports. ESP32 integration is currently deferred. It is not a production launcher or compatible firmware.
+Research and development. The Android development laboratory (0.7.0-dev source) includes hardware discovery, manual camera diagnostics, vendor APK/report export, offline CAN-log analysis, experimental ground-plane and radial lens correction with portable profiles, refined rigid pose matching, historical mosaics with coverage masks, synthetic sequence benchmarks and offline vision reports. The offline cockpit retains synthetic recording, CSV replay and local geometry profiles. ESP32 integration is currently deferred. It is not a production launcher, real-time surround-view system or compatible firmware.
 
 - [Android build and module guide](android/README.md)
 - [Vehicle validation checklist](docs/validation.md)

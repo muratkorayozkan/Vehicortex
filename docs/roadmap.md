@@ -32,6 +32,11 @@ Vehicortex is currently a development laboratory, not a production driving or pa
 - Added low-scale seed/reverse consistency, second-scale local refinement and nine-region independent agreement gating; frame-order dimming (not capture-time age). Device performance, separate real sequences, feature/optical-flow alternatives and drift validation remain open.
 - OpenCV native integration is deferred pending camera datasets and measured device ABI/performance needs; no claim of a full lens calibration.
 
+### v0.7.0-dev source progress
+- Prioritize the core vision path over multi-session dashboard history while the vehicle is unavailable. Added quarter-low-pixel / half-degree refinement, synthetic drift benchmark, opaque newest-footprint overlap and coverage visualization; all are still-image experiments.
+- Portable lens and ground profiles and direct Downloads PNG/report export support repeatable independent phone-camera tests. Sequence pose, quality and stage-time reports are ready for bench measurement; capture timestamps, physical occupancy, real drift, false-accept/reject rates, CPU/thermal behavior and live integration remain open.
+- First independent physical validation is planned on the Galaxy A31 following [the phone-camera test protocol](phone-vision-test.md); actual head-unit tests follow separately.
+
 ## Phase 3 — parked target-hardware validation and telemetry
 
 | Priority | Work item | Dependency / acceptance gate |
