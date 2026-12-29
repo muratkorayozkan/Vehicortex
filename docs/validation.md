@@ -24,7 +24,7 @@
 - [x] v0.4.1-dev build 13: 54 offline core checks, Android assembleDebug and lintDebug passed; published development APK and SHA-256. On Galaxy A31, verified APK hash; clean reinstall required because successive CI debug signatures differ.
 - [x] Galaxy A31 1024×600 virtual landscape at assumed 240 dpi (available width 682 dp, height 299 dp): v0.4.0-dev showed only two module cards and collapsed both Vision Lab image panels; v0.4.1-dev displayed all six cards and retained nonzero image panels while controls scrolled independently. Synthetic pose +24 px / −16 px / +6° was reproduced.
 - [x] v0.4.1-dev phone camera at 1024×600 simulated display: 1920×1080 NV21, 29.6 FPS observed, 198 frames retained on release, CLOSED FPS 0.0, no active camera clients after release. Native landscape retest confirmed TXT export with CLOSED FPS 0.0 and 171 frames; no Vehicortex crash observed. Display size, density and rotation restored, camera closed.
-- [ ] At the 1024×600/240 dpi virtual profile, Samsung's document picker Save button was outside the visible area; native landscape picker worked. Test on actual head unit and verify the new v0.5.0-dev direct Downloads fallback for camera/hardware reports (discovery already supports it).
+- [ ] At the 1024×600/240 dpi virtual profile, Samsung's document picker Save button was outside the visible area; native landscape picker worked. Direct Downloads fallback for camera/hardware reports was verified on A31 with v0.6.0-dev; actual head-unit behavior remains open.
 - [x] v0.4.2-dev source: banner-derived adaptive launcher icon and round/density-specific legacy PNG resources; application manifest references both icon variants. Existing package ID, label, signing workflow and functionality unchanged.
 - [x] v0.4.2-dev GitHub Actions: 54 offline core checks, Android assembleDebug and lintDebug succeeded; development APK published.
 - [ ] Verify actual launcher icon appearance and masking on the Galaxy A31 and K2401 head unit in v0.4.2-dev; repeat remaining module/export regressions and verify lifecycle on the actual target.
@@ -49,7 +49,9 @@ ESP32 BLE/GATT communication is explicitly deferred. Live CAN/OBD acquisition, v
 - [x] Offline source: timestamped synthetic recording, strict bounded CSV import, stale/unknown display, stored last session and named illustrative geometry profiles.
 - [x] Offline source: direct Downloads exports for camera, hardware and session reports; camera release before export.
 - [x] GitHub Actions run 52151044707: 84 offline core checks, assembleDebug and lintDebug passed; development APK published ([release](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.5.0-dev-52151044707-1)).
-- [ ] On A31 and K2401: check compact dashboard, scrolling, CSV save/reopen, scrub/stale gap, profile persistence, recording stop on background, and actual Downloads visibility.
+- [x] v0.6.0-dev A31 (Android 12/API 31) dashboard: demo recording produced 103 samples across 21.3 s; replay advanced to 2.5 s before stopping. Direct Downloads CSV contained the v1 session header, illustrative geometry and 103 data rows (106 lines total).
+- [x] v0.6.0-dev A31 at 1024×600/240 dpi: Camera1 diagnostic returned 1920×1080 NV21 (3,110,400 bytes/frame), 74 changed frames; release reported CLOSED and 0.0 FPS. Direct Downloads camera TXT and full hardware JSON were created; JSON parsed with schema 2 and screen dimensions 1024×600.
+- [ ] On A31 and K2401: check compact dashboard, CSV picker/reopen, scrub/stale gap, named profile persistence, recording stop on background; verify direct Downloads on K2401.
 - [ ] Test OEM reverse camera latency and coexistence separately with the parked vehicle. No vehicle-linked telemetry or actuation added.
 
 ## v0.6.0-dev vision regression gates
@@ -59,6 +61,9 @@ ESP32 BLE/GATT communication is explicitly deferred. Live CAN/OBD acquisition, v
 - [x] GitHub Actions run 52566715674: 117 offline core checks, assembleDebug and lintDebug passed; [development APK published](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.6.0-dev-52566715674-1).
 - [x] Synthetic checkerboard: fitted known k = −0.22 and +0.18, held-out line RMS 7.530 → 0.000 and 9.241 → 0.000 px respectively. Exact synthetic geometry only, not real-camera calibration.
 - [x] Synthetic multi-scale pose: +6/−4 low-resolution pixels and +6°, 99.8% luma agreement, 9/9 spatial regions; 31 ms on CI host (not A31/K2401).
-- [ ] Verify Lens Lab UI, demo fit, corrected PNG and same-camera profile loading on A31 and K2401.
+- [x] 2026-12-29 — A31 v0.6.0-dev clean installation (versionCode 12; different CI debug signature required approved uninstall of the earlier APK). All six modules visible at 1024×600/240 dpi. Lens Lab demo worked in native portrait and simulated landscape; k = −0.2200, fit RMS 9.86 → 0.00 px, holdout RMS 7.53 → 0.00 px. Demo model saving was correctly disabled; actual corrected PNG header verified (800×600). Independent control scrolling exposed export controls in compact landscape.
+- [x] A31 offline vision demo: candidate error 6.4, gap 15.4, 100% agreement and 9/9 regions; Add tile produced a 2/12-tile history with stale/unknown labeling. Synthetic-only test.
+- [x] A31 original 1080×2400 size, 420 dpi and rotation settings restored; camera closed after the diagnostic. No raw camera images or device-specific diagnostic exports are published.
+- [ ] Verify real-photo, same-camera lens profile saving/loading on A31 and K2401; repeat Lens Lab UI, demo fit and PNG export on actual K2401.
 - [ ] Test independent checkerboard views and quantified ground-distance error; full intrinsics and physical camera calibration remain open.
 - [ ] Measure registration error, drift, false accept/reject, runtime and memory on both devices with independent recorded images.
