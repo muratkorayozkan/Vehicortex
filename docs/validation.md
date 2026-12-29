@@ -56,6 +56,9 @@ ESP32 BLE/GATT communication is explicitly deferred. Live CAN/OBD acquisition, v
 
 - [x] Source: experimental centered radial model, separate fit/holdout line groups, bounded correction and profile reuse confirmation.
 - [x] Source: two-scale pose refinement, reverse consistency, spatial acceptance and relative history-order dimming.
+- [x] GitHub Actions run 52566715674: 117 offline core checks, assembleDebug and lintDebug passed; [development APK published](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.6.0-dev-52566715674-1).
+- [x] Synthetic checkerboard: fitted known k = −0.22 and +0.18, held-out line RMS 7.530 → 0.000 and 9.241 → 0.000 px respectively. Exact synthetic geometry only, not real-camera calibration.
+- [x] Synthetic multi-scale pose: +6/−4 low-resolution pixels and +6°, 99.8% luma agreement, 9/9 spatial regions; 31 ms on CI host (not A31/K2401).
 - [ ] Verify Lens Lab UI, demo fit, corrected PNG and same-camera profile loading on A31 and K2401.
 - [ ] Test independent checkerboard views and quantified ground-distance error; full intrinsics and physical camera calibration remain open.
 - [ ] Measure registration error, drift, false accept/reject, runtime and memory on both devices with independent recorded images.
