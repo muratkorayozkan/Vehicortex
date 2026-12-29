@@ -74,4 +74,5 @@ ESP32 BLE/GATT communication is explicitly deferred. Live CAN/OBD acquisition, v
 
 - [x] A31 v0.6.0-dev reproduced a session restoration failure after process restart: the saved CSV preference contained a trailing indentation-only line, which the strict parser treated as a sample. Exported CSV remained available; reimport worked. Confirmed the failure with a host regression against the previous parser.
 - [x] Source fix accepts one terminal space/tab-only line without accepting interior blank sample rows or nonempty malformed trailing rows. Host suite: 120 checks passed after the fix (Java 21 compiler with source/target 17; CI must verify Java 17/Android build/lint).
+- [x] GitHub Actions run 52572522932: all 120 offline core checks, Android assembleDebug and lintDebug passed; [v0.6.1-dev published](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.6.1-dev-52572522932-1).
 - [ ] Install the v0.6.1-dev APK and verify recorded and imported session restoration after process restart at 1024×600, including stale values. Actual K2401 validation remains open.
