@@ -8,6 +8,11 @@ import java.util.ArrayList;
 public final class OfflineCoreTest {
     private static int checks;
     static void expect(boolean value,String label){checks++;if(!value)throw new AssertionError(label);}
+    private static int[] doublePixels(int[] a,int w,int h){
+        int[] out=new int[w*h*4];
+        for(int y=0;y<h*2;y++)for(int x=0;x<w*2;x++)out[y*w*2+x]=a[(y/2)*w+x/2];
+        return out;
+    }
     public static void main(String[] args)throws Exception{
         CanLog.Frame f=CanLog.parse("(1.25) can0 123#00A1FF");
         expect(f!=null&&f.time.equals("1.25")&&f.hex().equals("00A1FF"),"compact candump");
@@ -133,6 +138,50 @@ public final class OfflineCoreTest {
         for(int i=0;i<=VehicleSession.MAX_SAMPLES;i++)tooMany.append(i).append(",,,,UNKNOWN\n");
         boolean rejectedCount=false;try{VehicleSession.read(new StringReader(tooMany.toString()));}catch(IllegalArgumentException e){rejectedCount=true;}
         expect(rejectedCount,"bounded sample count");
+        // Known radial distortion and independent (held-out) line groups.
+        for(double k:new double[]{-0.22,0.18,0}){
+            double[] marks=LensModel.demoPoints(800,600,k);
+            LensModel.Fit lens=LensModel.fit(marks,800,600);
+            expect(lens.accepted(),"lens synthetic fit k="+k+" reason="+lens.reason);
+            expect(Math.abs(lens.k-k)<0.002,"recover known lens coefficient "+k);
+            expect(lens.trainAfter<0.0001&&lens.testAfter<0.0001,"fit and holdout residuals "+k);
+            System.out.printf(java.util.Locale.US,"Synthetic lens k=%+.2f fitted=%+.4f holdout RMS %.3f -> %.3f px%n",
+                    k,lens.k,lens.testBefore*LensModel.radius(800,600),lens.testAfter*LensModel.radius(800,600));
+        }
+        double[] corrupted=LensModel.demoPoints(800,600,-0.22);
+        corrupted[4*6+3]+=35;
+        expect(!LensModel.fit(corrupted,800,600).accepted(),"reject corrupted holdout line");
+        double[] invalid=LensModel.demoPoints(800,600,-0.22);invalid[0]=Double.NaN;
+        expect(!LensModel.fit(invalid,800,600).accepted(),"reject nonfinite lens clicks");
+        expect(!LensModel.fit(new double[36],800,600).accepted(),"reject degenerate lens geometry");
+        expect(!LensModel.fit(new double[6],800,600).accepted(),"require six complete lines");
+        double[] parallel=LensModel.demoPoints(800,600,-0.22);
+        System.arraycopy(parallel,24,parallel,30,6);
+        expect(!LensModel.fit(parallel,800,600).accepted(),"reject parallel holdout lines");
+        for(double k:new double[]{-0.35,-0.2,0,0.2,0.35}){
+            double[] u=LensModel.correct(0.6,0.5,k);double factor=LensModel.inverseScale(u[0]*u[0]+u[1]*u[1],k);
+            expect(Math.abs(u[0]*factor-0.6)<1e-9&&Math.abs(u[1]*factor-0.5)<1e-9,"inverse radial roundtrip "+k);
+            int[] flat=new int[64*48];Arrays.fill(flat,0xffabcdef);
+            expect(Arrays.equals(flat,LensModel.rectify(flat,64,48,k)),"safe border and constant remap "+k);
+        }
+        int[] colors=new int[64*48];for(int i=0;i<colors.length;i++)colors[i]=0xff000000|(i&0xffffff);
+        expect(Arrays.equals(colors,LensModel.rectify(colors,64,48,0)),"identity remap");
+        expect(!LensModel.validK(Double.NaN)&&!LensModel.validK(0.36),"reject invalid lens coefficients");
+        boolean invalidRemap=false;try{LensModel.rectify(colors,64,48,0.36);}catch(IllegalArgumentException ex){invalidRemap=true;}
+        expect(invalidRemap,"bounded remap coefficient");
+        int[] after=RigidMotion.syntheticView(texture,96,96,known);
+        long t0=System.nanoTime();
+        MotionQuality.Result multi=MotionQuality.estimate(texture,after,96,96,12,doublePixels(texture,96,96),doublePixels(after,96,96));
+        expect(multi!=null,"multiscale demo accepted");
+        expect(Math.abs(multi.pose.x-6)<=1&&Math.abs(multi.pose.y+4)<=1&&Math.abs(multi.pose.yaw-6)<=1,"multiscale demo pose");
+        expect(multi.inliers>=0.70&&multi.regions>=6,"spatial agreement gate");
+        System.out.printf(java.util.Locale.US,"Multi-scale pose %.1f/%.1f/%.1f, %.1f%% agreement, %d/9 regions, %d ms (host)%n",
+                multi.pose.x,multi.pose.y,multi.pose.yaw,100*multi.inliers,multi.regions,(System.nanoTime()-t0)/1000000);
+        int[] damaged=doublePixels(after,96,96);
+        for(int yy=0;yy<192;yy++)for(int xx=96;xx<192;xx++)damaged[yy*192+xx]=0;
+        expect(MotionQuality.estimate(texture,after,96,96,12,doublePixels(texture,96,96),damaged)==null,"reject inconsistent fine-scale regions");
+        expect(MotionQuality.estimate(new int[96*96],new int[96*96],96,96,12,new int[192*192],new int[192*192])==null,"reject blank multiscale match");
+        expect(MotionQuality.estimate(texture,after,96,96,12,new int[1],new int[1])==null,"reject invalid fine data");
         System.out.println("PASS: "+checks+" offline core checks");
     }
 }

@@ -1,6 +1,6 @@
 # Vehicortex development laboratory
 
-**0.5.0-dev** extends the Android laboratory for stationary/bench testing. These prototype screens are not a production launcher, a verified vehicle camera or a driving aid.
+**0.6.0-dev** extends the Android laboratory for stationary/bench testing. These prototype screens are not a production launcher, a verified vehicle camera or a driving aid.
 
 The launcher icon uses the top-down vehicle/sensor motif from the project cover ([source SVG](../assets/brand/vehicortex-icon.svg)). Android 8+ uses native adaptive foreground/background layers; older and OEM launchers have density-specific square/round PNG resources. The app label and package ID remain unchanged.
 
@@ -25,13 +25,21 @@ The package ID remains unchanged. GitHub's ephemeral debug signing key may diffe
 | Camera probe | Manually start Camera1 ID 0; aspect-fitted preview, shared status/export data, release on focus loss/pause or after 20 seconds; no background reopen |
 | CAN log | Offline classic CAN candump import, ID/bus filter, byte/DLC change counts, timestamp interval statistics, TXT/CSV export, standard OBD-II response candidates |
 | Offline vision | Four-corner projective warp, optional user-measured ground rectangle at nominal 80 px/m, local normalized calibration profile |
-| Historical tiles | Manually enter pixel X/Y/yaw or estimate a small rigid translation and yaw; accumulate only accepted matches; optional ordered sequence stitching; marked history/unknown regions; PNG export |
+| Historical tiles | Manually enter pixel X/Y/yaw or estimate a small rigid translation and yaw with two-scale spatial and reverse consistency checks; accumulate only accepted matches; optional ordered sequence stitching; order-dimmed history/unknown regions; PNG export |
 | Dashboard simulation | Manual/synthetic speed, RPM, front-wheel angle and gear, timestamped CSV recording and replay, local geometry profiles, illustrative guidance gated by speed and data freshness |
 | BLE discovery | Existing user-initiated short scan only. ESP32 integration is deferred |
 
 ### Compact landscape layout
 
 The observed K2401 head unit reports 1024×600 physical pixels (SDK API 29). The home page uses a full-width adaptive module grid and a separate Hardware report page. Vision Lab uses a scrollable independent control column in landscape so the two images retain vertical space; button rows wrap into accessible groups. Camera diagnostics use two rows of controls and aspect-fit preview inside the available space. The closed status and TXT export both report 0.0 FPS, while preserving the last session's frame counts and parameters.
+
+### Experimental lens correction (offline)
+
+Open **Offline vision → Lens calibration**. Use **Demo grid** to load a generated checkerboard with known radial coefficient −0.22, or open an upright flat checkerboard photo. Mark long straight lines across the image: endpoint, middle point, endpoint for each of four fit lines, then two separate holdout lines. Include rows and columns away from the optical center in both groups. Fit & correct estimates a single centered division-model coefficient using only the first four lines; it rejects poor geometry, bound hits and unacceptable held-out line residuals. Compare the original/corrected image and report line RMS in input-pixel units. A conservative same-aspect crop avoids invented border pixels.
+
+Save a corrected PNG and open it as an offline source in Vision Lab; reselect all ground-plane corners on the corrected image. Save/load one local lens profile for identical camera, crop and orientation; generated demo profiles cannot be saved. No automatic camera access, EXIF rotation, full intrinsic calibration, tangential distortion estimate, independent real-camera reprojection or verified ground-distance error is claimed. This is not a calibrated parking aid. The current portable Java implementation avoids adding native OpenCV or ABI dependencies until real camera datasets and measured A31/K2401 benchmarks justify them.
+
+Pose matching uses the existing low-resolution bounded rigid seed, reverse-match consistency, a second resolution for local refinement, and disjoint spatial verification samples across nine regions. The displayed agreement is the fraction of verification luma residuals within 24 gray levels, not a calibrated confidence probability. Current history is dimmed by relative frame order, not elapsed time; files have no verified capture timestamps.
 
 ### Try it without a vehicle
 
@@ -40,7 +48,7 @@ The observed K2401 head unit reports 1024×600 physical pixels (SDK API 29). The
 3. To stitch a sequence, set the same four-corner profile on a representative photo. Press **Stitch sequence**, choose 2–12 overlapping images named in chronological order (e.g. 001.jpg, 002.jpg). Files are sorted by visible filename; identical/missing names are rejected. The new mosaic stops at the first invalid/uncertain match and never fills unknown areas. The history is explicitly marked NOT LIVE; older tiles are dimmed. The estimator is bounded to small motions, fixed scale and a planar texture. Moving objects, low texture, large motion/rotation, lens distortion and changing camera perspective can invalidate results. Do not use it for live maneuvering.
 4. Open **Dashboard simulation**. Run the demo or select Manual and adjust signals; Record/Stop rec stores a bounded offline session. Replay or scrub the timeline, export CSV and reopen it. A sample older than 1 s within the replay timeline becomes unknown; guidance is hidden when required data is absent, stale, neutral or above 10 km/h. The sample clock is elapsed milliseconds, not wall-clock time. All values are simulated or imported offline, not from the Fiat Egea.
 5. Save, load or delete up to 20 named geometry profiles. The active profile is stored locally, and each session includes a profile snapshot. The example geometry is not calibrated. The last session is retained locally (maximum 3600 samples / 12 minutes); a new recording or successful import replaces it after confirmation. Export other sessions as CSV; there is no multi-session browser yet. Recording and playback stop when the screen is paused.
-5. Open **CAN log analyser → Sample**. This is generated data, not an Egea CAN ID map.
+6. Open **CAN log analyser → Sample**. This is generated data, not an Egea CAN ID map.
 
 CAN log format examples:
 
@@ -67,7 +75,7 @@ The host regression suite uses only Java:
 ```sh
 mkdir -p build/offline-tests
 CORE=app/src/main/java/com/vehicortex/inspector
-javac -d build/offline-tests "$CORE/CanLog.java" "$CORE/VisionMath.java" "$CORE/GroundPlane.java" "$CORE/RigidMotion.java" "$CORE/ParkingGeometry.java" "$CORE/CameraDiagnostics.java" "$CORE/VehicleSession.java" tests/OfflineCoreTest.java
+javac -d build/offline-tests "$CORE/CanLog.java" "$CORE/VisionMath.java" "$CORE/GroundPlane.java" "$CORE/RigidMotion.java" "$CORE/ParkingGeometry.java" "$CORE/CameraDiagnostics.java" "$CORE/VehicleSession.java" "$CORE/LensModel.java" "$CORE/MotionQuality.java" tests/OfflineCoreTest.java
 java -cp build/offline-tests com.vehicortex.inspector.OfflineCoreTest
 ```
 

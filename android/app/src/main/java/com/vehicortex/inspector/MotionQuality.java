@@ -1,0 +1,65 @@
+package com.vehicortex.inspector;
+
+/** Second-scale rigid refinement and spatial verification; scores are not probabilities. */
+final class MotionQuality {
+    static final class Result {
+        final RigidMotion.Pose pose;
+        final double error,gap,inliers;
+        final int regions;
+        Result(RigidMotion.Pose p,double e,double g,double i,int r){pose=p;error=e;gap=g;inliers=i;regions=r;}
+    }
+    private static final class Score {
+        double error,inliers;int regions;
+    }
+    /** Low-scale seed and inverse consistency, high-scale refinement and disjoint validation samples.
+     * Output translation is in low-scale pixels. */
+    static Result estimate(int[] a,int[] b,int w,int h,int radius,int[] fineA,int[] fineB){
+        if(w<20||h<20||w>128||h>128||fineA==null||fineB==null||fineA.length!=4*w*h||fineB.length!=4*w*h)return null;
+        RigidMotion.Match seed=RigidMotion.estimate(a,b,w,h,radius);
+        if(seed==null)return null;
+        RigidMotion.Match reverse=RigidMotion.estimate(b,a,w,h,radius);
+        if(reverse==null)return null;
+        RigidMotion.Pose round=seed.pose.compose(reverse.pose);
+        if(Math.hypot(round.x,round.y)>2.5||Math.abs(round.yaw)>2)return null;
+        int fw=w*2,fh=h*2;
+        int margin=radius*2+(int)Math.ceil(Math.hypot(fw/2.0,fh/2.0)*Math.sin(Math.toRadians(13)))+4;
+        if(fw-2*margin<24||fh-2*margin<24)return null;
+        int baseX=(int)Math.round(seed.pose.x*2),baseY=(int)Math.round(seed.pose.y*2),baseYaw=(int)Math.round(seed.pose.yaw);
+        double best=Double.POSITIVE_INFINITY;int bx=baseX,by=baseY,ba=baseYaw;
+        for(int yaw=baseYaw-1;yaw<=baseYaw+1;yaw++)
+            for(int dy=baseY-2;dy<=baseY+2;dy++)for(int dx=baseX-2;dx<=baseX+2;dx++){
+                if(Math.abs(dx)>=radius*2||Math.abs(dy)>=radius*2||Math.abs(yaw)>=12)continue;
+                Score score=score(fineA,fineB,fw,fh,margin,dx,dy,yaw,false);
+                if(score.error<best){best=score.error;bx=dx;by=dy;ba=yaw;}
+            }
+        if(!GroundPlane.finite(best))return null;
+        Score verified=score(fineA,fineB,fw,fh,margin,bx,by,ba,true);
+        if(verified.error>23||verified.inliers<0.70||verified.regions<6)return null;
+        // All four quadrants need evidence; passing regions are checked inside score.
+        return new Result(new RigidMotion.Pose(bx/2.0,by/2.0,ba),verified.error,seed.gap,verified.inliers,verified.regions);
+    }
+    private static Score score(int[] a,int[] b,int w,int h,int margin,int dx,int dy,int yaw,boolean validate){
+        double cx=(w-1)/2.0,cy=(h-1)/2.0,c=Math.cos(Math.toRadians(yaw)),s=Math.sin(Math.toRadians(yaw));
+        double error=0;int n=0,inliers=0,regions=0;boolean[] quadrants=new boolean[4];
+        int spanX=w-2*margin,spanY=h-2*margin;
+        for(int ry=0;ry<3;ry++)for(int rx=0;rx<3;rx++){
+            int x0=margin+rx*spanX/3,x1=margin+(rx+1)*spanX/3,y0=margin+ry*spanY/3,y1=margin+(ry+1)*spanY/3;
+            int count=0,good=0;double local=0;
+            // Selection and verification use offset, nonoverlapping sample grids.
+            for(int y=y0+(validate?1:0);y<y1;y+=3)for(int x=x0+(validate?1:0);x<x1;x+=3){
+                double px=c*(x-cx)-s*(y-cy)+cx+dx,py=s*(x-cx)+c*(y-cy)+cy+dy;
+                int e=Math.abs(RigidMotion.sample(a,w,h,px,py)-b[y*w+x]);
+                local+=Math.min(e,60);count++;if(e<=24)good++;
+            }
+            if(count==0)continue;
+            n+=count;inliers+=good;error+=local;
+            if(local/count<=23&&good>=0.65*count){
+                regions++;
+                if(rx!=1&&ry!=1)quadrants[(ry==2?2:0)+(rx==2?1:0)]=true;
+            }
+        }
+        Score out=new Score();out.error=n==0?Double.POSITIVE_INFINITY:error/n;out.inliers=n==0?0:(double)inliers/n;out.regions=regions;
+        if(validate)for(boolean q:quadrants)if(!q)out.regions=0;
+        return out;
+    }
+}

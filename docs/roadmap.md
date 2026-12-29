@@ -27,6 +27,11 @@ Vehicortex is currently a development laboratory, not a production driving or pa
 | P2 | Optional local object/obstacle highlighting as a research experiment | Evaluate precision/recall, latency and false negatives on labeled sequences; no safety claim, distance guarantee or automatic vehicle actuation |
 | P2 | Benchmark CPU/OpenGL ES/native vision alternatives on available devices | Choose implementation using measured throughput, thermal behavior and memory at test resolutions; do not assume GPU improves performance |
 
+### v0.6.0-dev source progress
+- Added an experimental centered, one-coefficient radial model using four marked checkerboard lines and two held-out lines, conservative remap crop, synthetic demo, local profile and corrected PNG. Full camera intrinsics, independent real-camera reprojection and verified ground-distance error remain open.
+- Added low-scale seed/reverse consistency, second-scale local refinement and nine-region independent agreement gating; frame-order dimming (not capture-time age). Device performance, separate real sequences, feature/optical-flow alternatives and drift validation remain open.
+- OpenCV native integration is deferred pending camera datasets and measured device ABI/performance needs; no claim of a full lens calibration.
+
 ## Phase 3 — parked target-hardware validation and telemetry
 
 | Priority | Work item | Dependency / acceptance gate |

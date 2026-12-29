@@ -7,7 +7,7 @@
 - Legacy Camera1 previously returned 1920×1080 NV21 preview buffers; changed buffers are not proof of a current physical frame.
 - The rear camera is powered from the reverse lamp. No continuous image is expected outside reverse. A prior diagnostic preview was associated with delayed OEM reverse view opening.
 
-## Offline implementation status — v0.5.0-dev
+## Offline implementation status — v0.6.0-dev
 
 - [x] Address v0.3.0-dev Android Lint blockers (v0.3.1-dev build and prerelease succeeded).
 - [x] Offline CAN/OBD recorded data analysis, timing, filtering and CSV/TXT reports.
@@ -51,3 +51,11 @@ ESP32 BLE/GATT communication is explicitly deferred. Live CAN/OBD acquisition, v
 - [x] GitHub Actions run 52151044707: 84 offline core checks, assembleDebug and lintDebug passed; development APK published ([release](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.5.0-dev-52151044707-1)).
 - [ ] On A31 and K2401: check compact dashboard, scrolling, CSV save/reopen, scrub/stale gap, profile persistence, recording stop on background, and actual Downloads visibility.
 - [ ] Test OEM reverse camera latency and coexistence separately with the parked vehicle. No vehicle-linked telemetry or actuation added.
+
+## v0.6.0-dev vision regression gates
+
+- [x] Source: experimental centered radial model, separate fit/holdout line groups, bounded correction and profile reuse confirmation.
+- [x] Source: two-scale pose refinement, reverse consistency, spatial acceptance and relative history-order dimming.
+- [ ] Verify Lens Lab UI, demo fit, corrected PNG and same-camera profile loading on A31 and K2401.
+- [ ] Test independent checkerboard views and quantified ground-distance error; full intrinsics and physical camera calibration remain open.
+- [ ] Measure registration error, drift, false accept/reject, runtime and memory on both devices with independent recorded images.

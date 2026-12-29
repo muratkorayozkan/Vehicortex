@@ -28,6 +28,7 @@
     <application android:label="Vehicortex Inspector" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:theme="@style/VehicortexTheme" android:allowBackup="false">
         <activity android:name=".CanLab" android:exported="false"/>
         <activity android:name=".VisionLab" android:exported="false"/>
+        <activity android:name=".LensLab" android:exported="false"/>
         <activity android:name=".DemoDashboard" android:exported="false"/>
         <activity android:name=".BleExplorer" android:exported="false"/>
         <activity android:name=".VehicleExplorer" android:exported="false"/>
