@@ -52,9 +52,20 @@ jobs:
           test -e /dev/kvm
           sudo chmod a+rw /dev/kvm
           "$emulator_bin" -accel-check
-          echo no | avdmanager create avd --force -n vehicortex-api31 -k 'system-images;android-31;google_apis;x86_64'
+          # Use one explicit Android user/AVD directory for both Java avdmanager and QEMU.
+          export ANDROID_USER_HOME="$RUNNER_TEMP/vehicortex-android"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avd_path="$ANDROID_AVD_HOME/vehicortex-api31.avd"
+          printf 'no\n' | avdmanager create avd --force -n vehicortex-api31 -k 'system-images;android-31;google_apis;x86_64' --path "$avd_path" --device pixel_2
+          test -s "$avd_path/config.ini"
+          # Some cmdline-tools versions place the index outside the requested data directory.
+          # Register the verified AVD explicitly where the emulator will look for it.
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-31\n' "$avd_path" > "$ANDROID_AVD_HOME/vehicortex-api31.ini"
+          "$emulator_bin" -list-avds | grep -Fx vehicortex-api31
           "$adb_bin" start-server
-          nohup "$emulator_bin" -avd vehicortex-api31 -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect </dev/null >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          nohup "$emulator_bin" -avd vehicortex-api31 -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader </dev/null >"$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
           deadline=$((SECONDS + 420))
           while (( SECONDS < deadline )); do
