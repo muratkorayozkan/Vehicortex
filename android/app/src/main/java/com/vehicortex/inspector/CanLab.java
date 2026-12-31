@@ -12,7 +12,8 @@ import java.nio.charset.StandardCharsets;
 public class CanLab extends Activity {
     private TextView output;
     private EditText filter;
-    private Button open, demo, save, csv;
+    private Button open, demo, save, csv, replayButton, replayCsv;
+    private CanPlaybackDialog playback;
     private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable filterUpdate=()->render();
     private CanLog.Result result;
@@ -23,6 +24,9 @@ public class CanLab extends Activity {
         TextView title=new TextView(this);title.setText("CAN log analyser • classic CAN • offline only");l.addView(title);
         LinearLayout row=new LinearLayout(this);l.addView(row);
         open=button(row,"Open log",v->open());demo=button(row,"Sample",v->sample());save=button(row,"Save TXT",v->save());csv=button(row,"Save CSV",v->{if(result!=null)ReportFiles.choose(this,3,"CAN-ID-stats.csv","text/csv");});
+        LinearLayout replayRow=new LinearLayout(this);l.addView(replayRow);
+        replayButton=button(replayRow,"Replay log",v->{if(result!=null&&result.replay.size()>0){playback=new CanPlaybackDialog(this,result.replay);playback.show();}});
+        replayCsv=button(replayRow,"OBD timeline CSV",v->saveTimeline());
         filter=new EditText(this);filter.setSingleLine();filter.setHint("Filter bus or CAN ID (hex)");l.addView(filter);
         filter.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int a,int c,int f){}
@@ -33,18 +37,18 @@ public class CanLab extends Activity {
         setContentView(l);render();
     }
     private Button button(LinearLayout l,String text,android.view.View.OnClickListener click){
-        Button b=new Button(this);b.setText(text);b.setOnClickListener(click);l.addView(b,new LinearLayout.LayoutParams(0,-2,1));return b;
+        Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setOnClickListener(click);l.addView(b,new LinearLayout.LayoutParams(0,-2,1));return b;
     }
     private void open(){
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");
         try{startActivityForResult(i,1);}catch(Exception e){output.setText("File picker unavailable");}
     }
     private void sample(){
-        parse(()->new StringReader("(0.000) can0 123#00010203\n(0.100) can0 123#01010204\n(0.200) can0 7E8#04410C0FA0000000\n(0.300) can0 7E8#03410D0A00000000\n"));
+        parse(()->new StringReader("(0.000) can0 123#00010203\n(0.100) can0 123#01010204\n(0.200) can0 7E8#04410C0FA0000000\n(0.300) can0 7E8#03410D0A00000000\n(0.500) can0 7E8#0341057800000000\n(1.000) can0 7E8#04414236B0000000\n(2.000) can0 7E9#03410D1900000000\n(6.500) can0 123#01020304\n"));
     }
     interface Source {Reader open() throws IOException;}
     private void parse(Source source){
-        if(busy)return;busy=true;result=null;open.setEnabled(false);demo.setEnabled(false);save.setEnabled(false);csv.setEnabled(false);output.setText("Reading log…");
+        if(busy)return;busy=true;result=null;open.setEnabled(false);demo.setEnabled(false);save.setEnabled(false);csv.setEnabled(false);replayButton.setEnabled(false);replayCsv.setEnabled(false);output.setText("Reading log…");
         new Thread(()->{
             CanLog.Result parsed=null;String error=null;
             try(Reader in=source.open()){parsed=CanLog.read(in);}catch(Exception e){error=e.getClass().getSimpleName();}
@@ -55,8 +59,14 @@ public class CanLab extends Activity {
     private void render(){
         if(busy)return;
         save.setEnabled(result!=null);csv.setEnabled(result!=null);
+        replayButton.setEnabled(result!=null&&result.replay.size()>0);replayCsv.setEnabled(result!=null&&!result.replay.responders().isEmpty());
         String display=result==null?"Open a candump text file or load the generated sample. No connection to the car. Classic data frames only; CAN FD, remote and error frames are skipped.":result.render(filter.getText().toString());
         output.setText(display.length()>45000?display.substring(0,45000)+"\n[Display truncated; filter by ID or save the complete report]":display);
+    }
+    private void saveTimeline(){
+        if(result==null||result.replay.responders().isEmpty())return;
+        if(android.os.Build.VERSION.SDK_INT>=29)ReportFiles.downloads(this,"Vehicortex-OBD-timeline",".csv","text/csv",result.replay.csv());
+        else ReportFiles.choose(this,4,"Vehicortex-OBD-timeline.csv","text/csv");
     }
     private void save(){
         if(result==null)return;
@@ -69,6 +79,8 @@ public class CanLab extends Activity {
         if(request==1)parse(()->{InputStream in=getContentResolver().openInputStream(uri);if(in==null)throw new IOException();return new InputStreamReader(in,StandardCharsets.UTF_8);});
         if(request==2&&result!=null)ReportFiles.write(this,uri,result.render(filter.getText().toString()));
         if(request==3&&result!=null)ReportFiles.write(this,uri,result.csv(filter.getText().toString()));
+        if(request==4&&result!=null)ReportFiles.write(this,uri,result.replay.csv());
     }
-    @Override protected void onDestroy(){handler.removeCallbacks(filterUpdate);super.onDestroy();}
+    @Override protected void onPause(){if(playback!=null){playback.dismiss();playback=null;}super.onPause();}
+    @Override protected void onDestroy(){handler.removeCallbacks(filterUpdate);if(playback!=null)playback.dismiss();super.onDestroy();}
 }

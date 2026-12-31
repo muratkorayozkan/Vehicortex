@@ -651,11 +651,19 @@ public class LauncherActivity extends Activity {
         }catch(RuntimeException ignored){}
         boolean playing=false;long actions=0,duration=0,position=0;String title="Media",sub="No active source";android.graphics.Bitmap art=null;
         if(controller!=null){try{PlaybackState state=controller.getPlaybackState();if(state!=null){playing=state.getState()==PlaybackState.STATE_PLAYING;actions=state.getActions();position=Math.max(0,state.getPosition());if(playing&&state.getLastPositionUpdateTime()>0)position+=Math.max(0,SystemClock.elapsedRealtime()-state.getLastPositionUpdateTime())*state.getPlaybackSpeed();}
-            MediaMetadata m=controller.getMetadata();title=controller.getPackageName();
-            if(m!=null){duration=m.getLong(MediaMetadata.METADATA_KEY_DURATION);String t=m.getString(MediaMetadata.METADATA_KEY_TITLE);if(t!=null&&!t.isEmpty())title=t;String a=m.getString(MediaMetadata.METADATA_KEY_ARTIST);sub=a==null?controller.getPackageName():a;art=m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);if(art==null)art=m.getBitmap(MediaMetadata.METADATA_KEY_ART);}
+            String source=controller.getPackageName();
+            boolean radio=OemDiscovery.radioCandidate(source);
+            MediaMetadata m=controller.getMetadata();
+            LauncherPolicy.MediaText mt=LauncherPolicy.mediaText(radio,source,
+                m==null?null:m.getString(MediaMetadata.METADATA_KEY_TITLE),
+                m==null?null:m.getString(MediaMetadata.METADATA_KEY_ARTIST),
+                m==null?null:m.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE),
+                m==null?null:m.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE),
+                m==null?null:m.getString(MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION));
+            title=mt.title;sub=mt.subtitle;
+            if(m!=null){duration=m.getLong(MediaMetadata.METADATA_KEY_DURATION);art=m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);if(art==null)art=m.getBitmap(MediaMetadata.METADATA_KEY_ART);}
+            if(radio){sub=tr("OEM radio candidate")+(sub.isEmpty()?"":" · "+sub);duration=0;}
         }catch(RuntimeException ignored){}
-            if(OemDiscovery.radioCandidate(controller.getPackageName()))
-                sub=tr("OEM radio candidate")+" · "+(sub.equals("No active source")?controller.getPackageName():sub);
         }
         updateText(mediaTitle,controller==null?tr(title):title);updateText(mediaSubtitle,controller==null?tr(sub):sub);if(art!=lastMediaArt){albumArt.setImageBitmap(art);lastMediaArt=art;}mediaProgress.setVisibility(duration>0?View.VISIBLE:View.GONE);if(duration>0)mediaProgress.setProgress((int)Math.min(1000,1000.0*position/duration));
         updateText(mediaPlay,playing?"Ⅱ":"▶");mediaPrevious.setEnabled((actions&PlaybackState.ACTION_SKIP_TO_PREVIOUS)!=0);mediaNext.setEnabled((actions&PlaybackState.ACTION_SKIP_TO_NEXT)!=0);

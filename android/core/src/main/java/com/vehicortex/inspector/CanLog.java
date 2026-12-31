@@ -80,11 +80,13 @@ final class CanLog {
         final SortedMap<String,Stats> ids=new TreeMap<>();
         final Map<String,String> obd=new LinkedHashMap<>();
         final ArrayDeque<Frame> recent=new ArrayDeque<>();
+        final CanReplay replay=new CanReplay();
         String render(String filter){
             String f=filter.trim().toUpperCase(Locale.ROOT);
             StringBuilder s=new StringBuilder("OFFLINE LOG — not live vehicle data\n");
             s.append("Parsed: ").append(accepted).append(" / ").append(lines).append(" | skipped: ").append(rejected)
                 .append(" | IDs: ").append(ids.size()).append(limited?" | LIMIT REACHED":"").append("\n");
+            s.append(replay.summary()).append('\n');
             s.append("Standard OBD response candidates (not VIN or verified vehicle data):\n");
             if(obd.isEmpty())s.append("None\n");
             else for(Map.Entry<String,String> e:obd.entrySet())if(e.getKey().toUpperCase(Locale.ROOT).contains(f))s.append(e.getKey()).append(": ").append(e.getValue()).append('\n');
@@ -127,6 +129,7 @@ final class CanLog {
             else oversized=true;
         }
         if(ch==-1&&(line.length()>0||oversized))consume(r,line,oversized);
+        r.replay.sourceLimited=r.limited;
         return r;
     }
     private static void consume(Result r,StringBuilder line,boolean oversized){
@@ -141,24 +144,8 @@ final class CanLog {
         stat.add(f);r.accepted++;
         if(r.recent.size()==200)r.recent.removeFirst();
         r.recent.addLast(f);
-        decodeObd(f,r.obd);
-    }
-    private static void decodeObd(Frame f,Map<String,String> out){
-        // Only unambiguous 11-bit OBD-II ISO-TP single-frame positive response candidates.
-        if(f.id.length()!=3)return;
-        int id=Integer.parseInt(f.id,16);
-        if(id<0x7e8||id>0x7ef||f.data.length<4)return;
-        byte[] d=f.data;
-        int len=d[0]&255;
-        if(len<3||len>7||len>d.length-1||(d[1]&255)!=0x41)return;
-        int a=d[3]&255;
-        String key=f.key()+" ";
-        switch(d[2]&255){
-            case 0x0C: if(len==4)out.put(key+"RPM",String.format(Locale.ROOT,"%.2f rpm",(a*256+(d[4]&255))/4.0));break;
-            case 0x0D: if(len==3)out.put(key+"speed",a+" km/h");break;
-            case 0x05: if(len==3)out.put(key+"coolant",(a-40)+" °C");break;
-            case 0x11: if(len==3)out.put(key+"throttle",String.format(Locale.ROOT,"%.1f %%",a*100.0/255));break;
-            default: break;
-        }
+        ObdSample sample=ObdSample.decode(f);
+        if(sample!=null)r.obd.put(f.key()+" "+sample.metric.label,sample.display());
+        r.replay.add(f,sample);
     }
 }

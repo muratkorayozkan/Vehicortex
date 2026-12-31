@@ -73,10 +73,46 @@ public final class OfflineCoreTest {
         expect(ts.intervalSummary().equals("15.00 / 10.00 / 20.00"),"timing summary");
         expect(timed.csv("123").contains("15.000,10.000,20.000,1"),"CSV timing columns");
         expect(CanLog.read(new StringReader("=bus 123#01")).csv("").contains("\"'=bus 123\""),"CSV formula label escaped");
+        CanReplay timeline=CanLog.read(new StringReader(
+            "(1700000000.000) can0 7E8#04410C0FA0000000\n"
+            +"(1700000000.125) can0 7E8#03410D2400000000\n"
+            +"(1700000000.125) can1 7E8#03410D6300000000\n"
+            +"(1700000000.250) can0 7E9#03410D3200000000\n"
+            +"(1700000000.500) can0 7E8#04414236B0000000\n"
+            +"(1700000000.400) can0 123#01\n"
+            +"can0 7E8#0341058000000000\n"
+            +"(1700000006.000) can0 123#02\n")).replay;
+        expect(timeline.size()==6&&timeline.regressions==1&&timeline.untimed==1,"timestamped replay accounting");
+        expect(timeline.at(1).elapsedMs==125&&timeline.durationMs()==6000,"epoch-relative exact milliseconds");
+        expect(timeline.indexAt(-1)==-1&&timeline.indexAt(124)==0&&timeline.indexAt(125)==2,"time lookup and equal-time file order");
+        expect(timeline.responders().size()==3,"distinct bus and ECU responders");
+        expect(timeline.snapshot("can0 7E8",2,125).get(ObdSample.Metric.SPEED).obd.value==36,"responders isolated");
+        expect(timeline.snapshot("can1 7E8",2,125).get(ObdSample.Metric.SPEED).obd.value==99,"separate bus isolated");
+        expect(timeline.snapshot("can0 7E9",2,250).isEmpty(),"future frame not visible");
+        expect(timeline.snapshot("can1 7E8",1,125).isEmpty(),"same-time future file position excluded");
+        expect(timeline.snapshot("can0 7E8",4,500).get(ObdSample.Metric.MODULE_VOLTAGE).obd.value==14.0,"control-module voltage decoded");
+        expect(timeline.snapshot("can0 7E8",4,5000).containsKey(ObdSample.Metric.RPM),"freshness inclusive boundary");
+        expect(!timeline.snapshot("can0 7E8",4,5001).containsKey(ObdSample.Metric.RPM),"expired RPM excluded");
+        expect(timeline.snapshot("can0 7E8",5,6000).isEmpty(),"stale candidates unknown");
+        expect(timeline.csv().contains("OFFLINE_UNVERIFIED")&&!timeline.csv().contains("1700000000"),"relative timestamp CSV provenance");
+        expect(ObdSample.decode(CanLog.parse("can0 7E8#034104FF00000000")).value==100.0,"engine load PID");
+        expect(ObdSample.decode(CanLog.parse("can0 7E8#03412F8000000000")).value==128*100.0/255,"fuel level PID");
+        expect(ObdSample.decode(CanLog.parse("can0 7E8#0341423600000000"))==null,"reject voltage length mismatch");
+        expect(ObdSample.decode(CanLog.parse("can0 7E0#03410D2400000000"))==null,"reject request identifier");
+        expect(ObdSample.decode(CanLog.parse("can0 7E8#037F011200000000"))==null,"reject negative response");
+        expect(ObdSample.decode(CanLog.parse("can0 18DAF110#03410D2400000000"))==null,"reject unsupported extended OBD");
+        expect(ObdSample.decode(CanLog.parse("can0 7E8#10414236B0000000"))==null,"reject multiframe OBD");
+        expect(CanLog.read(new StringReader("(0) =bus 7E8#03410D2400000000")).replay.csv().contains("\"'=bus 7E8\""),"replay CSV formula escaped");
+        CanReplay durationLimit=CanLog.read(new StringReader("(0) can0 123#00\n(86401) can0 123#01\n(1) can0 123#02")).replay;
+        expect(durationLimit.limited&&durationLimit.size()==1&&durationLimit.omitted==2,"replay duration cap retains only prefix");
+        CanReplay boundedReplay=new CanReplay();
+        for(int i=0;i<=CanReplay.MAX_FRAMES;i++)boundedReplay.add(CanLog.parse("(1) can0 123#00"),null);
+        expect(boundedReplay.limited&&boundedReplay.size()==CanReplay.MAX_FRAMES&&boundedReplay.omitted==1,"replay frame cap");
         StringBuilder large=new StringBuilder();
         for(int i=0;i<CanLog.MAX_LINES+1;i++)large.append("can0 123#01020304\n");
         long started=System.nanoTime();CanLog.Result bounded=CanLog.read(new StringReader(large.toString()));
         expect(bounded.limited&&bounded.accepted==CanLog.MAX_LINES&&bounded.recent.size()==200,"bounded large import");
+        expect(bounded.replay.sourceLimited&&bounded.replay.summary().contains("SOURCE IMPORT LIMITED"),"replay discloses truncated source import");
         System.out.println("Large log: "+bounded.accepted+" frames in "+(System.nanoTime()-started)/1_000_000+" ms (host, not head unit)");
         GroundPlane.Size measured=GroundPlane.output(3,5);
         expect(measured.measured&&measured.width==240&&measured.height==400,"metric dimensions");

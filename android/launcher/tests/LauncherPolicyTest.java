@@ -18,6 +18,17 @@ public final class LauncherPolicyTest {
         check(LauncherPolicy.matches("Maps","example.maps","EXAMPLE"),"package search");
         check(LauncherPolicy.matches("Maps","example.maps"," "),"empty search");
         check(!LauncherPolicy.matches("Maps","example.maps","camera"),"nonmatching search");
+        LauncherPolicy.MediaText radio=LauncherPolicy.mediaText(true,"com.nwd.radio","Station","", "101.6 MHz","Station",null);
+        check(radio.title.equals("101.6 MHz")&&radio.subtitle.equals("Station"),"candidate radio uses supplied display metadata");
+        radio=LauncherPolicy.mediaText(true,"com.nwd.radio",null,null,null,null,null);
+        check(radio.title.equals("com.nwd.radio")&&radio.subtitle.isEmpty(),"missing radio metadata never invents frequency");
+        radio=LauncherPolicy.mediaText(true,"com.nwd.radio","Station",null,"Station","Station","RDS text");
+        check(radio.subtitle.equals("RDS text"),"duplicate station labels skipped");
+        LauncherPolicy.MediaText track=LauncherPolicy.mediaText(false,"example.music","Song","Artist","Alternate","Subtitle",null);
+        check(track.title.equals("Song")&&track.subtitle.equals("Artist"),"ordinary music retains title and artist priority");
+        track=LauncherPolicy.mediaText(false,"example.music","  ",null,"Fallback"," ",null);
+        check(track.title.equals("Fallback")&&track.subtitle.equals("example.music"),"blank metadata falls back to supplied source");
+        check(LauncherPolicy.mediaText(false,"example.music","x".repeat(300),null,null,null,null).title.length()<=181,"bounded media field");
         VehicleState vehicle=new VehicleState();
         check(vehicle.read(VehicleState.Signal.SPEED,1000)==null,"missing telemetry unknown");
         check(vehicle.put(VehicleState.Signal.SPEED,50,VehicleState.Source.GPS,1000),"GPS speed accepted");

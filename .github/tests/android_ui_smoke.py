@@ -184,6 +184,27 @@ def inspector_dashboard():
     expect("Last session:", prefix=True)
 
 
+def inspector_can_replay():
+    launch(INSPECTOR, "MainActivity")
+    click("Modules")
+    click("CAN log analyser")
+    click("Sample")
+    expect("OFFLINE LOG", prefix=True)
+    click("Replay log")
+    expect("Recorded CAN replay")
+    expect("Frame 1/8", prefix=True)
+    click("Next")
+    expect("Frame 2/8", prefix=True)
+    click("Next")
+    expect("Frame 3/8", prefix=True)
+    recorded = expect("Recorded frame:", prefix=True).get("text", "")
+    require("1000.00 rpm" in recorded, "Expected timestamped RPM candidate")
+    click("Restart")
+    expect("Frame 1/8", prefix=True)
+    back()
+    expect("Replay log")
+
+
 def inspector_vision():
     launch(INSPECTOR, "MainActivity")
     click("Modules")
@@ -289,7 +310,7 @@ def main():
     require(sdk == os.environ.get("ANDROID_API"), f"Unexpected API: {sdk}")
     require("Override size: 1024x600" in shell("wm", "size"), "Target resolution was not applied")
     suite = ET.Element("testsuite", name=f"Vehicortex UI API {sdk}")
-    cases = [inspector_home, inspector_dashboard, inspector_vision,
+    cases = [inspector_home, inspector_dashboard, inspector_can_replay, inspector_vision,
              launcher_navigation, launcher_scenario, launcher_preferences]
     failures = 0
     lines = [f"### Android API {sdk} — 1024×600 UI regressions", "", "| Test | Result |", "|---|---|"]

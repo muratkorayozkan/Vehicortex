@@ -17,4 +17,26 @@ final class LauncherPolicy {
         String q = fold(query);
         return q.isEmpty() || fold(label).contains(q) || fold(pkg).contains(q);
     }
+    static final class MediaText {
+        final String title,subtitle;
+        MediaText(String title,String subtitle){this.title=title;this.subtitle=subtitle;}
+    }
+    private static String clean(String text){
+        if(text==null)return "";
+        String value=text.trim().replace('\n',' ').replace('\r',' ');
+        if(value.length()>180){int end=180;if(Character.isHighSurrogate(value.charAt(end-1)))end--;return value.substring(0,end)+"…";}
+        return value;
+    }
+    private static String firstDifferent(String exclude,String... options){
+        for(String option:options){String value=clean(option);if(!value.isEmpty()&&!value.equals(exclude))return value;}
+        return "";
+    }
+    /** Public MediaMetadata fields only. No inference of frequency or RDS. */
+    static MediaText mediaText(boolean radio,String source,String title,String artist,
+                               String displayTitle,String displaySubtitle,String displayDescription){
+        String primary=radio?firstDifferent("",displayTitle,title,source):firstDifferent("",title,displayTitle,source);
+        String secondary=radio?firstDifferent(primary,displaySubtitle,artist,title,displayDescription,source)
+            :firstDifferent(primary,artist,displaySubtitle,displayDescription,source);
+        return new MediaText(primary,secondary);
+    }
 }

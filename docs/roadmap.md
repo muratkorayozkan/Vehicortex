@@ -93,3 +93,10 @@ Prioritize Phase 1 and Phase 2 work while the vehicle is unavailable. Actual cam
 - Pending: verified passive Hiworld/NWD signal mapping, independent ELM327 comparison, read-only provider implementation, offline replay of verified captures, and enhanced vision tests. No root, vendor commands, firmware modification, vehicle actuation or automatic uploads.
 
 See [OEM integration research and validation](oem-integration.md).
+
+### Offline CAN/OBD replay — Inspector 0.12.0-dev / Launcher 0.6.0-dev
+
+- Previous OEM foundation passed build, lint, 181 Inspector host checks, 75 Launcher host checks and the API 29/31 landscape UI matrix ([CI](https://github.com/muratkorayozkan/Vehicortex/actions/runs/52994824204)).
+- Implemented bounded timestamped classic CAN replay, time-based seek/play controls and ECU-separated standard OBD candidates with stale/missing handling and local CSV. Launcher refines standard MediaSession display metadata selection without proprietary tuner access.
+- Added deterministic core and Launcher regression cases and a generated replay UI scenario to the existing 1024×600 matrix. New Android builds and actual hardware remain subject to verification.
+- Next no-vehicle work: passive-log comparative analysis and signal change correlation; improve historical vision timestamp/coverage and registration alternatives. Real OEM Hiworld signals and physical camera validation remain parked hardware gates.
