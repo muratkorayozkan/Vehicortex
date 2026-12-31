@@ -132,5 +132,5 @@ ESP32 BLE/GATT communication is explicitly deferred. Live CAN/OBD acquisition, v
 ### Next development package — 0.4.0-dev Launcher / 0.10.0-dev Inspector
 
 - [x] GitHub Actions: Inspector 167 offline core checks and Launcher 75 policy checks passed; both assembleDebug and lintDebug passed; both development APKs and release notes published. Emulator/device verification remains a separate gate.
-- [ ] API 31 emulator 1024×600 activity launch/background/reopen smoke (not a physical-device or camera test).
+- [x] [API 31 emulator 1024×600 smoke](https://github.com/muratkorayozkan/Vehicortex/actions/runs/52979655754): both debug APKs installed, activity launch/background/relaunch completed and no application AndroidRuntime crash matched the smoke log. Fixed SDK emulator executable path, Ubuntu runtime libraries and explicit AVD directory. This is not a physical-device or camera test.
 - [ ] On Android 12/API 31: validate scenario play/pause/reset and demo/live isolation, dashboard card count/swap/reset persistence, provenance and media source selection; validate session archive/open/delete/retention, synthetic age mask and stress report. Real captures, OEM reverse integration and vehicle signals remain unverified.
