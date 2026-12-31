@@ -1,19 +1,18 @@
 # Vehicortex Launcher
 
-Independent Android APK, package `com.vehicortex.launcher`, version 0.1.0-dev. The Inspector remains a separate app.
+Independent Android APK, package `com.vehicortex.launcher`, version 0.2.0-dev. Inspector remains a separate app.
 
-## Initial features
-- Speed and engine RPM placeholders explicitly marked unavailable until verified telemetry is connected.
-- Responsive clock/date and four locally configurable favorite shortcuts (Navigation, Music, Phone, Favorite).
-- Tap an empty favorite to choose an installed launchable app; long-press an assigned favorite to change or clear it. Customize also exposes all four slots.
-- Apps opens the searchable launchable-app grid. Inspector opens the installed Vehicortex Inspector if available. Settings opens Android settings.
-- Customize → Default home app opens the system's home picker. Choosing a default is a user decision; the APK does not set the default automatically or remove the OEM launcher. When testing, first launch it as an ordinary app. Restore the original Home app before removing this APK.
-
-The launcher does not request camera, location, microphone, CAN, BLE or internet permissions. No fabricated vehicle values, background service, OEM reverse interception or IPC. App visibility depends on Android and vendor policy. This is an initial parked-test build.
+## Dashboard
+- Speed/RPM, vehicle schematic and four configurable metric cards (tap for full vehicle data; long press to replace). All vehicle fields are unavailable until measured. GPS can optionally provide labeled speed estimates only.
+- Full vehicle data includes engine/fuel, temperatures, voltage, range, steering, reverse, turbo/load, DPF, TPMS, park sensors, headlight/indicator/brake lights, doors and trunk. Passive state is not parking-gated. Actual CAN/OBD/MCU integration is deferred. Parked demo is strictly separate from live state and never transmits.
+- Customize: theme (dark/light/time-of-day), Android media and location permissions, optional Bluetooth status, one Android widget via system picker, idle clock (off by default), and application assignments. FM Radio and Camera are launchable-app shortcuts only. Assistant remains empty. OEM reverse view is not touched.
+- Compatible Android media sessions require user-enabled notification access. No notification content is stored or exported. Media volume is the Android media stream, not verified MCU volume.
+- GPS journeys are explicit, foreground-only; opening another app ends the trip. Local summaries are limited to 50 and store no coordinates. Data can be deleted. No background tracking; no internet permission. Unavailable/stale GPS speed is blank.
+- Default home app opens the Android system picker, not an automatic replacement. First test as a regular app; restore OEM Home before uninstalling. System widget picker and OEM app support depend on firmware.
 
 ## Build
 From `android/`, JDK 17, Gradle 8.9, Android SDK 35:
 ```sh
 gradle :launcher:assembleDebug :launcher:lintDebug
 ```
-Independent Actions workflow `android-launcher.yml` publishes Launcher prereleases and SHA-256. Inspector is verified independently and is not republished for launcher-only changes. See [architecture](../../docs/architecture.md) and [validation](../../docs/validation.md).
+Independent Actions workflow publishes Launcher prereleases and SHA-256; Inspector is not republished on launcher-only changes. See [architecture](../../docs/architecture.md) and [validation](../../docs/validation.md).

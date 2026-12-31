@@ -66,3 +66,8 @@ Vehicortex is currently a development laboratory, not a production driving or pa
 - Persistent private APK signing key and secure backup, when the owner elects to configure it; no credentials or signing files in the public repository.
 
 Prioritize Phase 1 and Phase 2 work while the vehicle is unavailable. Actual camera/CAN integration is gated by vehicle validation, not by synthetic test success. Never transmit raw vehicle captures, vendor APKs or device identifiers to the public repository.
+
+### Launcher 0.2.0-dev
+
+- Implemented cockpit, selectable metrics and source/freshness model, isolated lamp/door/trunk demo, optional GPS speed and foreground journey history, Android media, connection/volume status, theme/clock saver, selectable app shortcuts and one system widget. Passive live lamp/indicator/brake status must update during travel after verified data integration; active commands remain out of scope.
+- Pending: CI and device validation, UI measurements at target resolution, native OEM radio, navigation maneuver data, hardware camera handoff, real CAN/OBD state and wake/sleep. No GPS tracking in the background; no automatic actuator control.

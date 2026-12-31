@@ -110,3 +110,10 @@ ESP32 BLE/GATT communication is explicitly deferred. Live CAN/OBD acquisition, v
 - [ ] A31: install alongside Inspector 0.8.0-dev; first open as a normal app, simulate 1024×600 landscape, verify all home controls, real clock, unknown speed and RPM, app search, assign/clear/restore favorites, relaunch, launch Inspector and return, rotation, narrow layout and missing/uninstalled-app fallback.
 - [ ] A31: optional user-approved HOME selection, Home key returning to launcher, restore original Home via system settings, verify normal phone use; no default selection without explicit approval.
 - [ ] K2401 parked: confirm HOME selection is supported, OEM launcher restore, steering wheel controls, startup/resume and unchanged OEM reverse camera response. Stop if any OEM behavior is degraded.
+
+## Launcher 0.2.0-dev validation
+
+- [ ] CI: expanded policy/state/GPS journey checks, assembleDebug, lintDebug and prerelease.
+- [ ] A31: install separately from Inspector, 1024×600 / 240 dpi and native landscape; verify compact cockpit, all dashboard cards, drawer, theme, widget picker/cancel/removal, screen saver, source labels and unavailable states, permission accept/deny, media controls and journey save/delete/stop-on-pause.
+- [ ] Parked demo: each lamp/door/trunk toggle, reverse lights, clear on leave/background. No simulated data on the real dashboard.
+- [ ] Parked K2401: OEM reverse/home restoration; verify Android media/radio and actual read-only vehicle state. Only after stationary verification, measure real live indicator/brake/headlamp updates under controlled conditions; no actuator commands.
