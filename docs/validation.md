@@ -122,7 +122,7 @@ ESP32 BLE/GATT communication is explicitly deferred. Live CAN/OBD acquisition, v
 
 ## Inspector 0.9.0-dev / Launcher 0.3.0-dev
 
-- [ ] CI: both independent Android builds, lint and expanded host regressions; record actual release links after verification.
+- [x] CI: Inspector run 52967949726 passed 160 offline core checks, assembleDebug and lintDebug; [v0.9.0-dev published](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.9.0-dev-52967949726-1). Launcher run 52967949716 passed 57 policy/state/journey checks, assembleDebug and lintDebug; [v0.3.0-dev published](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.3.0-dev-52967949716-1).
 - [ ] Launcher bench: system/English/Turkish preference, text scales, all car colors, missing/on/off schematic state and demo clearing; map search shortcuts (empty, saved, unsupported app fallback), structured GPS summary history, CSV export/cancel and legacy summary preservation. Check 1024×600/240 dpi and native landscape.
 - [ ] Inspector bench: real upright measured photo, four corners and 3–12 independent interior checkpoints; compare per-point RMS/max against independently measured references, reject duplicates and invalid input, export report; compare raw-lens/corrected runs separately.
 - [ ] Inspector technical summary: picker and Downloads, verify allowlisted Android/API/display/density/graphics/counts and absence of manufacturer/model, package names, USB IDs or raw frames; full local hardware report unaffected.

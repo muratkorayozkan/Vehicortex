@@ -70,9 +70,9 @@ Prioritize Phase 1 and Phase 2 work while the vehicle is unavailable. Actual cam
 ### Launcher 0.2.0-dev
 
 - Implemented cockpit, selectable metrics and source/freshness model, isolated lamp/door/trunk demo, optional GPS speed and foreground journey history, Android media, connection/volume status, theme/clock saver, selectable app shortcuts and one system widget. Passive live lamp/indicator/brake status must update during travel after verified data integration; active commands remain out of scope.
-- Pending: CI and device validation, UI measurements at target resolution, native OEM radio, navigation maneuver data, hardware camera handoff, real CAN/OBD state and wake/sleep. No GPS tracking in the background; no automatic actuator control.
+- Pending: device validation, UI measurements at target resolution, native OEM radio, navigation maneuver data, hardware camera handoff, real CAN/OBD state and wake/sleep. No GPS tracking in the background; no automatic actuator control.
 
-### Next bench development: Launcher 0.3.0-dev / Inspector 0.9.0-dev
+### Launcher 0.3.0-dev / Inspector 0.9.0-dev source and build progress
 
 - Added shared source-aware vehicle state, strict demo/live isolation, Turkish/English Launcher vocabulary, scale/colors, per-signal schematic, saved map searches, structured GPS journey totals and CSV.
-- Added measured independent ground reference check (3–12 points) and privacy-reduced technical JSON report to Inspector. Real camera holdout measurements, actual route maneuver integration, full unified diagnostic bundle, timestamped historical-image age and local assistant remain open. Validate newest APKs at 1024×600 and Android 12/API 31 bench before OEM trials.
+- Added measured independent ground reference check (3–12 points) and privacy-reduced technical JSON report to Inspector. Real camera holdout measurements, actual route maneuver integration, full unified diagnostic bundle, timestamped historical-image age and local assistant remain open. Both development builds passed CI (Launcher 57 and Inspector 160 host checks). Validate newest APKs at 1024×600 and Android 12/API 31 bench before OEM trials.
