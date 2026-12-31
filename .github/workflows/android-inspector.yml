@@ -40,7 +40,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             publish=true
           elif [[ -n "$BEFORE_SHA" && ! "$BEFORE_SHA" =~ ^0+$ ]]; then
-            if git diff --quiet "$BEFORE_SHA" "$GITHUB_SHA" -- android/ ':(exclude)android/**/README.md' ':(exclude)android/README.md' ':(exclude)android/launcher/**'; then
+            if git diff --quiet "$BEFORE_SHA" "$GITHUB_SHA" -- android/app/ android/core/ android/vision/ android/tests/ android/build.gradle ':(exclude)android/**/README.md'; then
               echo "No Android source changes; verification only."
             else
               diff_status=$?

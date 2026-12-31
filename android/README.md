@@ -14,7 +14,7 @@ gradle :app:assembleDebug :app:lintDebug
 
 From the `android/` directory, the Android Inspector workflow verifies Android source or workflow changes pushed to main, or runs on manual request. It executes JVM regression tests, builds and lints the debug APK, and publishes a development prerelease plus SHA-256 for Android source changes or manual builds. Workflow-only and Android README changes verify without publishing another APK. Each version requires its own [release notes](../docs/releases/README.md) file; the APK name, tag and description follow the Gradle versionName, and actual automated validation results are appended. If tests or lint fail, no APK is published; the full lint report is printed if available. There is no Actions artifact upload.
 
-The package ID remains unchanged. GitHub's ephemeral debug signing key may differ between workflow runs; back up existing reports and any locally saved calibration profile settings before deleting an old installation if Android rejects an update due to signature mismatch.
+The package ID remains unchanged. The separate [Launcher](launcher/README.md) has its own workflow and APK; launcher-only changes do not trigger Inspector publication. GitHub's ephemeral debug signing key may differ between workflow runs; back up existing reports and any locally saved calibration profile settings before deleting an old installation if Android rejects an update due to signature mismatch.
 
 ## Modules
 

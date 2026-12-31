@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="LauncherTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0B141E</item>
+        <item name="android:colorAccent">#69E0C7</item>
+        <item name="android:statusBarColor">#0B141E</item>
+        <item name="android:navigationBarColor">#0B141E</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <string name="app_name">Vehicortex Launcher</string>
+</resources>

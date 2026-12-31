@@ -40,7 +40,7 @@ Vehicortex is currently a development laboratory, not a production driving or pa
 ### v0.8.0-dev source progress
 
 - Four-entry Inspector home; direct experimental camera viewer separate from the diagnostic controls, release on focus loss and prolonged unverified signal; local assistant is an empty placeholder.
-- Split portable Java logic into core and vision Gradle libraries; keep the current application ID and existing local storage. Launcher directory documents the next phase; no launcher APK or role change yet.
+- Split portable Java logic into core and vision Gradle libraries; keep the current application ID and existing local storage. Launcher directory initially documented the next phase; no Inspector HOME role change.
 
 ## Phase 3 — parked target-hardware validation and telemetry
 
@@ -52,6 +52,11 @@ Vehicortex is currently a development laboratory, not a production driving or pa
 | P1 | Calibrate actual physical camera and ground plane; test stationary and controlled parked-area sequences | Quantified error, drift, view coverage and latency; retain OEM camera and clear limitations |
 | P1 | Vehicle-specific parking-path overlay based on validated front-wheel angle, wheelbase and camera calibration | Compare with measured trajectory in controlled testing; no overlay when required input is stale, unknown or uncalibrated |
 | P2 | Read-only diagnostics and drive/session summaries | Only verified signals, local storage, explicit consent for export; no DTC clearing, commands or actuation |
+
+## Launcher independent development
+
+- v0.1.0-dev: standalone HOME-capable app, local clock, unknown speed/RPM readouts, configurable favorites, searchable app drawer, Inspector shortcut, settings and independent CI/release stream.
+- Pending: A31 1024×600 layout and lifecycle tests; K2401 default-home compatibility and reversible OEM restore while parked; verified steering controls and media integration only after evidence. Do not expose raw or simulated telemetry as current vehicle data.
 
 ## Phase 4 — optional expansion (after evidence)
 

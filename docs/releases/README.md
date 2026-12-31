@@ -10,4 +10,6 @@ Suggested sections:
 - **Validation** — device-specific or other results, when verified
 - **Known limitations** — remaining problems and safety restrictions
 
+Launcher uses independent versionCode/versionName in `android/launcher/build.gradle` and notes in `launcher/<versionName>.md`. Its independent workflow publishes only the Launcher APK and SHA-256.
+
 Existing releases keep their own descriptions and assets. Workflow-only or Android README changes run verification without publishing another APK.

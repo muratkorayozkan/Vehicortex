@@ -1,0 +1,97 @@
+name: Android Launcher
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'android/launcher/**'
+      - 'android/settings.gradle'
+      - 'android/build.gradle'
+      - '.github/workflows/android-launcher.yml'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Resolve version and release notes
+        id: release
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -nE "s/.*versionName '([^']+)'.*/\1/p" android/launcher/build.gradle)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]; then
+            echo "::error::Invalid or missing Launcher versionName"
+            exit 1
+          fi
+          notes="docs/releases/launcher/${version}.md"
+          [[ -s "$notes" ]] || { echo "::error::Missing Launcher release notes"; exit 1; }
+          echo "APK_VERSION=$version" >> "$GITHUB_ENV"
+          echo "RELEASE_NOTES=$notes" >> "$GITHUB_ENV"
+          publish=false
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            publish=true
+          elif [[ -n "$BEFORE_SHA" && ! "$BEFORE_SHA" =~ ^0+$ ]]; then
+            if git diff --quiet "$BEFORE_SHA" "$GITHUB_SHA" -- android/launcher/ ':(exclude)android/launcher/README.md'; then
+              echo "No Launcher source changes; verification only."
+            else
+              diff_status=$?
+              [[ "$diff_status" == 1 ]] || exit "$diff_status"
+              publish=true
+            fi
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Launcher policy regression tests
+        working-directory: android/launcher
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p build/policy-tests
+          javac --release 17 -d build/policy-tests src/main/java/com/vehicortex/launcher/LauncherPolicy.java tests/LauncherPolicyTest.java
+          java -cp build/policy-tests com.vehicortex.launcher.LauncherPolicyTest | tee "$RUNNER_TEMP/launcher-tests.txt"
+      - name: Build and lint
+        working-directory: android
+        run: gradle --no-daemon :launcher:assembleDebug :launcher:lintDebug
+      - name: Print lint report on failure
+        if: failure()
+        working-directory: android
+        run: |
+          report=launcher/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
+          if [ -f "$report" ]; then cat "$report"; fi
+      - name: Prepare APK
+        run: |
+          mkdir -p dist
+          cp android/launcher/build/outputs/apk/debug/launcher-debug.apk "dist/Vehicortex-Launcher-${APK_VERSION}.apk"
+          cd dist
+          sha256sum *.apk > SHA256SUMS.txt
+      - name: Assemble release description
+        shell: bash
+        run: |
+          {
+            cat "$RELEASE_NOTES"
+            printf '\n\n## Automated build verification\n\n'
+            grep -E '^PASS: [0-9]+ launcher policy checks$' "$RUNNER_TEMP/launcher-tests.txt"
+            printf '\n- Android debug build and lint passed.\n- Parked testing only; OEM HOME selection and rollback not yet verified.\n'
+          } > "$RUNNER_TEMP/launcher-release-notes.md"
+      - name: Publish development prerelease
+        if: steps.release.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "launcher-v${APK_VERSION}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" dist/* --target "$GITHUB_SHA" --prerelease --title "Launcher ${APK_VERSION} (build ${GITHUB_RUN_NUMBER})" --notes-file "$RUNNER_TEMP/launcher-release-notes.md"
