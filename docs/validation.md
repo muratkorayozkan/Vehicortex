@@ -113,7 +113,7 @@ ESP32 BLE/GATT communication is explicitly deferred. Live CAN/OBD acquisition, v
 
 ## Launcher 0.2.0-dev validation
 
-- [ ] CI: expanded policy/state/GPS journey checks, assembleDebug, lintDebug and prerelease.
+- [x] CI run 52951334858: 41 launcher policy/state/GPS journey checks passed, assembleDebug and lintDebug passed; [0.2.0-dev prerelease published](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.2.0-dev-52951334858-1). Inspector run 52951334857 passed and release was skipped.
 - [ ] A31: install separately from Inspector, 1024×600 / 240 dpi and native landscape; verify compact cockpit, all dashboard cards, drawer, theme, widget picker/cancel/removal, screen saver, source labels and unavailable states, permission accept/deny, media controls and journey save/delete/stop-on-pause.
 - [ ] Parked demo: each lamp/door/trunk toggle, reverse lights, clear on leave/background. No simulated data on the real dashboard.
 - [ ] Parked K2401: OEM reverse/home restoration; verify Android media/radio and actual read-only vehicle state. Only after stationary verification, measure real live indicator/brake/headlamp updates under controlled conditions; no actuator commands.
