@@ -1,0 +1,317 @@
+#!/usr/bin/env python3
+"""UI regression on a disposable Android emulator, never a physical device."""
+import os
+import re
+import subprocess
+import time
+import traceback
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+OUT = Path(os.environ.get("UI_REPORT_DIR", "ui-test-results"))
+OUT.mkdir(parents=True, exist_ok=True)
+INSPECTOR = "com.vehicortex.inspector"
+LAUNCHER = "com.vehicortex.launcher"
+PACKAGES = (INSPECTOR, LAUNCHER)
+REMOTE_XML = "/sdcard/vehicortex-ci-window.xml"
+
+
+def adb(*args, timeout=30, binary=False):
+    result = subprocess.run(["adb", *args], capture_output=True, timeout=timeout, check=True)
+    return result.stdout if binary else result.stdout.decode("utf-8", "replace").strip()
+
+
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+def shell(*args, timeout=30):
+    return adb("shell", *args, timeout=timeout)
+
+
+def dump():
+    # uiautomator can be temporarily busy during a window transition.
+    last = None
+    for _ in range(3):
+        try:
+            shell("rm", "-f", REMOTE_XML)
+            shell("uiautomator", "dump", REMOTE_XML, timeout=18)
+            return ET.fromstring(adb("exec-out", "cat", REMOTE_XML))
+        except (subprocess.SubprocessError, ET.ParseError) as e:
+            last = e
+            time.sleep(0.5)
+    raise AssertionError(f"UI hierarchy unavailable: {last}")
+
+
+def nodes(tree):
+    return tree.iter("node")
+
+
+def bounds(node):
+    values = re.findall(r"\d+", node.get("bounds", ""))
+    if len(values) != 4:
+        return None
+    left, top, right, bottom = map(int, values)
+    if right <= left or bottom <= top:
+        return None
+    return left, top, right, bottom
+
+
+def find(tree, value, prefix=False):
+    for node in nodes(tree):
+        for key in ("text", "content-desc"):
+            text = node.get(key, "")
+            if (text.startswith(value) if prefix else text == value) and bounds(node):
+                return node
+    return None
+
+
+def expect(value, prefix=False, timeout=20):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        tree = dump()
+        node = find(tree, value, prefix)
+        if node is not None:
+            return node
+        time.sleep(0.3)
+    raise AssertionError(f"Expected visible UI: {value!r}")
+
+
+def click_node(node):
+    l, t, r, b = bounds(node)
+    point = ((l + r) // 2, (t + b) // 2)
+    tap(point)
+    return point
+
+
+def tap(point):
+    shell("input", "tap", *map(str, point))
+    time.sleep(0.25)
+
+
+def click(value, prefix=False):
+    node = expect(value, prefix=prefix)
+    require(node.get("enabled") != "false", f"Disabled UI control: {value}")
+    return click_node(node)
+
+
+def click_scroll(value, prefix=False, max_swipes=14):
+    for _ in range(max_swipes + 1):
+        tree = dump()
+        node = find(tree, value, prefix)
+        if node is not None:
+            require(node.get("enabled") != "false", f"Disabled UI control: {value}")
+            return click_node(node)
+        scrolls = [n for n in nodes(tree) if n.get("scrollable") == "true" and bounds(n)]
+        require(scrolls, f"No scroll container for {value}")
+        # Prefer a vertical scroll panel rather than the dashboard's horizontal dock.
+        scrolls.sort(key=lambda n: (bounds(n)[3] - bounds(n)[1]) *
+                     (bounds(n)[2] - bounds(n)[0]), reverse=True)
+        l, t, r, b = bounds(scrolls[0])
+        x = (l + r) // 2
+        shell("input", "swipe", str(x), str(t + int((b-t)*0.8)),
+              str(x), str(t + int((b-t)*0.23)), "380")
+        time.sleep(0.3)
+    raise AssertionError(f"Could not scroll to {value!r}")
+
+
+def back():
+    shell("input", "keyevent", "4")
+    time.sleep(0.3)
+
+
+def launch(package, activity):
+    result = shell("am", "start", "-W", "-n", f"{package}/.{activity}")
+    require("Status: ok" in result, result)
+
+
+def reset_app():
+    # Reset only the two apps on a CI emulator. No user files or connected devices.
+    for package in PACKAGES:
+        shell("am", "force-stop", package)
+    adb("logcat", "-c")
+
+
+def inspector_home():
+    launch(INSPECTOR, "MainActivity")
+    for title in ("Hardware Report", "Modules", "Local Assistant", "Camera"):
+        expect(title)
+    click("Local Assistant")
+    expect("LOCAL ASSISTANT")
+    click("Home")
+    click("Hardware Report")
+    expect("HARDWARE REPORT")
+    expect("Technical summary")
+    expect("Diagnostic bundle")
+    click("Home")
+    expect("Modules")
+
+
+def inspector_dashboard():
+    launch(INSPECTOR, "MainActivity")
+    click("Modules")
+    click("Dashboard simulation")
+    expect("OFFLINE • Simulation / replay", prefix=True)
+    point = click("Run demo")
+    # A moving demo continually updates the UI; pause using the located button.
+    time.sleep(2.0)
+    tap(point)
+    expect("SYNTHETIC DEMO", prefix=True)
+    expect("Run demo")
+    # Record in paused simulation, then verify actual session state and persistence.
+    record_point = click("Record")
+    time.sleep(2.0)
+    tap(record_point)
+    expect("Last session:", prefix=True)
+    click("Replay")
+    time.sleep(2.2)
+    expect("OFFLINE REPLAY", prefix=True)
+    shell("am", "force-stop", INSPECTOR)
+    launch(INSPECTOR, "MainActivity")
+    click("Modules")
+    click("Dashboard simulation")
+    expect("Last session:", prefix=True)
+
+
+def inspector_vision():
+    launch(INSPECTOR, "MainActivity")
+    click("Modules")
+    click("Offline vision")
+    expect("OFFLINE VISION", prefix=True)
+    click_scroll("Demo sequence")
+    expect("SYNTHETIC 5/5 placed", prefix=True, timeout=45)
+    click_scroll("Time mask")
+    expect("TIMED MASK:", prefix=True)
+    back()
+    expect("Offline vision")
+
+
+def launcher_navigation():
+    launch(LAUNCHER, "LauncherActivity")
+    expect("VEHICORTEX")
+    expect("CAN offline", prefix=True)
+    click("Assistant")
+    expect("Local assistant")
+    click("Home")
+    click("Apps")
+    expect("Applications")
+    click("Search apps")
+    shell("input", "text", "zzvehicortexnomatchzz")
+    expect("No matching apps")
+    back()
+    # The keyboard and activity are independent; Home is in the UI toolbar.
+    if find(dump(), "Applications") is not None:
+        click("Home")
+    expect("CAN offline", prefix=True)
+
+
+def launcher_scenario():
+    launch(LAUNCHER, "LauncherActivity")
+    expect("CAN offline", prefix=True)
+    click("Vehicle status")
+    expect("Vehicle data")
+    click_scroll("Replay scenario")
+    expect("PARKED SCENARIO — NOT LIVE")
+    expect("DEMO • 0.0 /", prefix=True)
+    point = click("Replay scenario")
+    time.sleep(2.1)
+    tap(point)
+    status = expect("DEMO • ", prefix=True).get("text", "")
+    require(float(re.search(r"DEMO • ([0-9.]+)", status).group(1)) > 0, status)
+    click_scroll("Reset scenario")
+    expect("DEMO • 0.0 /", prefix=True)
+    click("Home")
+    expect("CAN offline", prefix=True)
+    require(find(dump(), "PARKED SCENARIO", prefix=True) is None, "Demo leaked onto live page")
+
+
+def launcher_preferences():
+    launch(LAUNCHER, "LauncherActivity")
+    click("Settings")
+    expect("Launcher settings")
+    click_scroll("Dashboard cards: 4")
+    # Verify persistent two-card setting across relaunch, not just button toggling.
+    shell("am", "force-stop", LAUNCHER)
+    launch(LAUNCHER, "LauncherActivity")
+    click("Settings")
+    click_scroll("Dashboard cards: 2")
+    # Resetting from the 2-card setting is also exercised.
+    click_scroll("Dashboard cards: 4")
+    click_scroll("Reset dashboard cards")
+    click_scroll("Dashboard cards: 4")
+    click_scroll("Reset dashboard cards")
+    click("Home")
+    expect("CAN offline", prefix=True)
+
+
+def has_app_crash():
+    log = adb("logcat", "-d", "-s", "AndroidRuntime:E")
+    return re.search(r"Process: com\.vehicortex\.(inspector|launcher),", log) is not None
+
+
+def capture_failure(name):
+    # The emulator contains synthetic/test data only. Store screenshot, not raw hardware export.
+    try:
+        (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+    except Exception:
+        pass
+    try:
+        (OUT / f"{name}-crash.txt").write_text(adb("logcat", "-d", "-s", "AndroidRuntime:E"))
+    except Exception:
+        pass
+
+
+def main():
+    require(shell("getprop", "ro.kernel.qemu") == "1", "UI tests require a disposable emulator")
+    require(os.environ.get("ANDROID_SERIAL") == "emulator-5554", "Unexpected emulator serial")
+    shell("wm", "size", "1024x600")
+    shell("wm", "density", "240")
+    shell("input", "keyevent", "82")
+    sdk = shell("getprop", "ro.build.version.sdk")
+    require(sdk == os.environ.get("ANDROID_API"), f"Unexpected API: {sdk}")
+    require("Override size: 1024x600" in shell("wm", "size"), "Target resolution was not applied")
+    suite = ET.Element("testsuite", name=f"Vehicortex UI API {sdk}")
+    cases = [inspector_home, inspector_dashboard, inspector_vision,
+             launcher_navigation, launcher_scenario, launcher_preferences]
+    failures = 0
+    lines = [f"### Android API {sdk} — 1024×600 UI regressions", "", "| Test | Result |", "|---|---|"]
+    try:
+        for case in cases:
+            start = time.monotonic()
+            entry = ET.SubElement(suite, "testcase", name=case.__name__, classname="vehicortex.ui")
+            try:
+                reset_app()
+                case()
+                require(not has_app_crash(), "AndroidRuntime crash detected")
+                result = "PASS"
+            except Exception as e:
+                failures += 1
+                failure = ET.SubElement(entry, "failure", message=str(e))
+                failure.text = traceback.format_exc()
+                capture_failure(case.__name__)
+                result = "FAIL"
+                print(failure.text, flush=True)
+            entry.set("time", f"{time.monotonic() - start:.2f}")
+            lines.append(f"| {case.__name__} | {result} |")
+            print(f"{result}: {case.__name__}", flush=True)
+    finally:
+        suite.set("tests", str(len(cases)))
+        suite.set("failures", str(failures))
+        ET.ElementTree(suite).write(OUT / "junit.xml", encoding="utf-8", xml_declaration=True)
+        lines.append(f"\n**{len(cases)-failures}/{len(cases)} passed**\n")
+        summary = "\n".join(lines)
+        (OUT / "summary.md").write_text(summary, encoding="utf-8")
+        if os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+                f.write(summary)
+        for arg in ("size", "density"):
+            try:
+                shell("wm", arg, "reset")
+            except Exception:
+                pass
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

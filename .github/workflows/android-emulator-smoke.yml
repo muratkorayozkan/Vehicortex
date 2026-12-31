@@ -6,14 +6,20 @@ on:
     paths:
       - 'android/**'
       - '.github/workflows/android-emulator-smoke.yml'
+      - '.github/tests/android_ui_smoke.py'
 permissions:
   contents: read
 jobs:
   landscape-smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 31]
     env:
       ANDROID_SERIAL: emulator-5554
+      ANDROID_API: ${{ matrix.api }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -25,7 +31,7 @@ jobs:
           gradle-version: '8.9'
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools emulator platforms;android-35 build-tools;35.0.0 system-images;android-31;google_apis;x86_64'
+          packages: 'platform-tools emulator platforms;android-35 build-tools;35.0.0 system-images;android-${{ matrix.api }};google_apis;x86_64'
       - name: Install emulator runtime libraries (Ubuntu 24.04)
         shell: bash
         run: |
@@ -38,7 +44,7 @@ jobs:
       - name: Build debug APKs
         working-directory: android
         run: gradle --no-daemon :app:assembleDebug :launcher:assembleDebug
-      - name: Boot API 31 emulator
+      - name: Boot Android emulator
         shell: bash
         run: |
           set -euo pipefail
@@ -57,15 +63,16 @@ jobs:
           export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          avd_path="$ANDROID_AVD_HOME/vehicortex-api31.avd"
-          printf 'no\n' | avdmanager create avd --force -n vehicortex-api31 -k 'system-images;android-31;google_apis;x86_64' --path "$avd_path" --device pixel_2
+          avd_name="vehicortex-api${ANDROID_API}"
+          avd_path="$ANDROID_AVD_HOME/$avd_name.avd"
+          printf 'no\n' | avdmanager create avd --force -n "$avd_name" -k "system-images;android-${ANDROID_API};google_apis;x86_64" --path "$avd_path" --device pixel_2
           test -s "$avd_path/config.ini"
           # Some cmdline-tools versions place the index outside the requested data directory.
           # Register the verified AVD explicitly where the emulator will look for it.
-          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-31\n' "$avd_path" > "$ANDROID_AVD_HOME/vehicortex-api31.ini"
-          "$emulator_bin" -list-avds | grep -Fx vehicortex-api31
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$avd_path" "$ANDROID_API" > "$ANDROID_AVD_HOME/$avd_name.ini"
+          "$emulator_bin" -list-avds | grep -Fx "$avd_name"
           "$adb_bin" start-server
-          nohup "$emulator_bin" -avd vehicortex-api31 -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader </dev/null >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          nohup "$emulator_bin" -avd "$avd_name" -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader </dev/null >"$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
           deadline=$((SECONDS + 420))
           while (( SECONDS < deadline )); do
@@ -75,7 +82,7 @@ jobs:
               exit 1
             fi
             if [[ "$(timeout 8 "$adb_bin" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
-              echo "API 31 emulator ready"
+              echo "API $ANDROID_API emulator ready"
               "$adb_bin" devices -l
               exit 0
             fi
@@ -87,6 +94,18 @@ jobs:
           exit 1
       - name: Target-resolution activity and lifecycle smoke
         run: bash android/tests/emulator-smoke.sh
+      - name: Automated UI regression tests
+        env:
+          UI_REPORT_DIR: ${{ runner.temp }}/vehicortex-ui
+        run: python3 .github/tests/android_ui_smoke.py
+      - name: Upload UI test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-regression-api-${{ matrix.api }}
+          path: ${{ runner.temp }}/vehicortex-ui/
+          retention-days: 3
+          if-no-files-found: ignore
       - name: Emulator log on failure
         if: failure()
         run: tail -150 "$RUNNER_TEMP/emulator.log" || true
