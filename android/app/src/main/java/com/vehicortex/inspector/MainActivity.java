@@ -44,7 +44,12 @@ public class MainActivity extends Activity {
         LinearLayout choices=new LinearLayout(this);choices.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);home.addView(choices,new LinearLayout.LayoutParams(-1,-2));
         homeChoice(choices,"Hardware Report",REPORT,wide);
         homeChoice(choices,"Modules",MODULES,wide);
-        homeChoice(choices,"Local Assistant",ASSISTANT,wide);
+        LinearLayout second=new LinearLayout(this);second.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);home.addView(second,new LinearLayout.LayoutParams(-1,-2));
+        homeChoice(second,"Local Assistant",ASSISTANT,wide);
+        Button cameraButton=new Button(this);cameraButton.setAllCaps(false);cameraButton.setText("Camera");cameraButton.setTextSize(18);cameraButton.setMinHeight(dp(88));
+        LinearLayout.LayoutParams cameraLp=wide?new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-1,-2);
+        cameraLp.setMargins(dp(4),dp(4),dp(4),dp(4));second.addView(cameraButton,cameraLp);
+        cameraButton.setOnClickListener(v->startActivity(new Intent(this,CameraProbe.class).putExtra("viewer",true)));
         assistantPanel=new LinearLayout(this);assistantPanel.setOrientation(LinearLayout.VERTICAL);
         section(assistantPanel,"LOCAL ASSISTANT");body.addView(assistantPanel,new android.widget.FrameLayout.LayoutParams(-1,-1));
         String[] titles={"Offline vision","Dashboard simulation","Vehicle explorer","CAN log analyser","Camera probe","BLE discovery"};
