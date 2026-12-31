@@ -133,7 +133,9 @@ public class VisionLab extends Activity {
         coverageButton.setText(showCoverage?"History images":"Coverage mask");
         String size=spec==null?"":(" • "+spec.width+"×"+spec.height+(spec.measured?" • 80 px/m (user-measured rectangle)":" • unscaled"));
         HistoryCoverage.Result mask=historyCoverage();
-        legend.setText(showHistory&&mask!=null?String.format(Locale.US,"%s • %d tiles\nFootprint %.0f%% • unknown %.0f%%",timeMask&&hasTimeline()?"TIMED MASK: synthetic 2 s window":showCoverage?"MASK: teal latest, amber old • age unknown":"HISTORY: dimmer=older • age unknown",tiles.size(),mask.percent(mask.latest+mask.older),mask.percent(mask.unknown)):"Current offline warp"+size);
+        if(showHistory&&mask!=null&&timeMask&&hasTimeline())
+            legend.setText(String.format(Locale.US,"TIMED MASK: synthetic 2 s window\n≤0.5s teal %.0f%% • 0.5–1s blue %.0f%%\n1–2s amber %.0f%% • unknown %.0f%%",mask.percent(mask.ageCells[0]),mask.percent(mask.ageCells[1]),mask.percent(mask.ageCells[2]),mask.percent(mask.unknown)));
+        else legend.setText(showHistory&&mask!=null?String.format(Locale.US,"%s • %d tiles\nFootprint %.0f%% • unknown %.0f%%",showCoverage?"MASK: teal latest, amber old • age unknown":"HISTORY: dimmer=older • age unknown",tiles.size(),mask.percent(mask.latest+mask.older),mask.percent(mask.unknown)):"Current offline warp"+size);
         source.invalidate();map.invalidate();
     }
     private void invalidateWarp(){bev=null;spec=null;activeGround=null;showHistory=false;checkMode=false;checkpoints.clear();checkQuad=null;}
@@ -506,11 +508,15 @@ public class VisionLab extends Activity {
         c.save();c.translate(w/2f,h/2f);c.scale(scale,scale);c.translate((float)-mask.centerX,(float)-mask.centerY);
         float extent=(float)(mask.side/2);mapPaint.setColor(0xff4c6271);mapPaint.setStyle(Paint.Style.STROKE);mapPaint.setStrokeWidth(1/scale);
         c.drawRect((float)mask.centerX-extent,(float)mask.centerY-extent,(float)mask.centerX+extent,(float)mask.centerY+extent,mapPaint);mapPaint.setStyle(Paint.Style.FILL);
-        for(int i=0;i<tiles.size();i++){
-            Tile t=tiles.get(i);if(!mask.includes(i))continue;boolean latest=i==tiles.size()-1;
+        for(int i:mask.drawOrder()){
+            Tile t=tiles.get(i);boolean latest=i==mask.newestIndex;
             float tw=t.image.getWidth()/2f,th=t.image.getHeight()/2f;tileRect.set(-tw,-th,tw,th);
             c.save();c.translate((float)t.pose.x,(float)t.pose.y);c.rotate((float)t.pose.yaw);
-            if(showCoverage){mapPaint.setColor(latest?0xff00bba0:0xffaa7736);c.drawRect(tileRect,mapPaint);}
+            if(showCoverage){
+                int band=mask.ageBand(i);
+                mapPaint.setColor(band==0?0xff00bba0:band==1?0xff477fd4:band==2?0xffaa7736:latest?0xff00bba0:0xffaa7736);
+                c.drawRect(tileRect,mapPaint);
+            }
             else{
                 int light=latest?255:Math.max(70,170-(tiles.size()-1-i)*9);
                 // Draw opaque footprints. Dimming colors (rather than alpha) prevents ghosting and visible grid in observed areas.
@@ -520,7 +526,7 @@ public class VisionLab extends Activity {
             mapPaint.setColor(latest?0xff00ebbc:0xffffb900);mapPaint.setStyle(Paint.Style.STROKE);mapPaint.setStrokeWidth(2/scale);c.drawRect(tileRect,mapPaint);mapPaint.setStyle(Paint.Style.FILL);c.restore();
         }
         c.restore();mapPaint.setColor(0xfff7d58a);mapPaint.setTextSize(export?26:dp(11));c.drawText(export?"HISTORY ONLY • NOT LIVE":"NOT LIVE",8,export?33:dp(16),mapPaint);
-        if(export){mapPaint.setColor(0xff101c26);c.drawRect(0,h-36,w,h,mapPaint);mapPaint.setColor(0xfff7d58a);mapPaint.setTextSize(20);c.drawText(String.format(Locale.US,"%s | latest %.0f%% • older %.0f%% • unknown %.0f%%",timeMask&&hasTimeline()?"SYNTHETIC 2s AGE MASK":showCoverage?"FOOTPRINT MASK (age unknown)":"FITTED FOOTPRINTS",mask.percent(mask.latest),mask.percent(mask.older),mask.percent(mask.unknown)),8,h-12,mapPaint);}
+        if(export){mapPaint.setColor(0xff101c26);c.drawRect(0,h-36,w,h,mapPaint);mapPaint.setColor(0xfff7d58a);mapPaint.setTextSize(20);String footer=timeMask&&hasTimeline()?String.format(Locale.US,"SYNTHETIC AGE: ≤0.5s %.0f%% | 0.5–1s %.0f%% | 1–2s %.0f%% | unknown %.0f%%",mask.percent(mask.ageCells[0]),mask.percent(mask.ageCells[1]),mask.percent(mask.ageCells[2]),mask.percent(mask.unknown)):String.format(Locale.US,"%s | latest %.0f%% • older %.0f%% • unknown %.0f%%",showCoverage?"FOOTPRINT MASK (age unknown)":"FITTED FOOTPRINTS",mask.percent(mask.latest),mask.percent(mask.older),mask.percent(mask.unknown));c.drawText(footer,8,h-12,mapPaint);}
     }
     private class MapView extends View{
         MapView(){super(VisionLab.this);}

@@ -2,6 +2,7 @@ package com.vehicortex.inspector;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Collections;
 
 /** Fitted map footprint estimates, not physical visibility or measured area. */
 final class HistoryCoverage {
@@ -28,25 +29,50 @@ final class HistoryCoverage {
     static final class Result {
         final double centerX,centerY,side;
         final int latest,older,unknown;
+        final int newestIndex;
+        final int[] ageCells=new int[3];
+        private final List<Integer> order;
         final long referenceMs,maxAgeMs;
         private final List<Footprint> tiles;
         Result(List<Footprint> tiles,double x,double y,double side,long referenceMs,long maxAgeMs){
             this.tiles=tiles;centerX=x;centerY=y;this.side=side;this.referenceMs=referenceMs;this.maxAgeMs=maxAgeMs;
+            ArrayList<Integer> eligible=new ArrayList<>();
+            for(int i=0;i<tiles.size();i++)if(includes(i))eligible.add(i);
+            if(referenceMs>=0)Collections.sort(eligible,(a,b)->{
+                int c=Long.compare(tiles.get(a).captureMs,tiles.get(b).captureMs);
+                return c!=0?c:Integer.compare(a,b);
+            });
+            order=Collections.unmodifiableList(eligible);
+            newestIndex=order.isEmpty()?-1:order.get(order.size()-1);
             int a=0,b=0,u=0;
             for(int iy=0;iy<GRID;iy++)for(int ix=0;ix<GRID;ix++){
                 int owner=ownerAt(x+((ix+.5)/GRID-.5)*side,y+((iy+.5)/GRID-.5)*side);
-                if(owner==0)u++;else if(owner==tiles.size())a++;else b++;
+                if(owner==0)u++;
+                else{
+                    if(owner-1==newestIndex)a++;else b++;
+                    int band=ageBand(owner-1);if(band>=0)ageCells[band]++;
+                }
             }
             latest=a;older=b;unknown=u;
         }
-        /** One-based tile index, zero for unknown; newest observation wins. */
+        /** Oldest to newest eligible observation; same timestamp uses input order. */
+        List<Integer> drawOrder(){return order;}
         boolean includes(int i){
             if(referenceMs<0)return true;
             long time=tiles.get(i).captureMs;
             return time>=0&&time<=referenceMs&&referenceMs-time<=maxAgeMs;
         }
+        /** 0: <= quarter-window, 1: <= half-window, 2: older within window; -1: unknown/excluded. */
+        int ageBand(int i){
+            if(referenceMs<0||!includes(i))return -1;
+            long age=referenceMs-tiles.get(i).captureMs;
+            return age<=maxAgeMs/4?0:age<=maxAgeMs/2?1:2;
+        }
+        /** One-based tile index, zero for unknown. Actual capture time wins for timed coverage. */
         int ownerAt(double x,double y){
-            for(int i=tiles.size()-1;i>=0;i--)if(includes(i)&&tiles.get(i).contains(x,y))return i+1;
+            for(int j=order.size()-1;j>=0;j--){
+                int i=order.get(j);if(tiles.get(i).contains(x,y))return i+1;
+            }
             return 0;
         }
         double percent(int cells){return 100.0*cells/(GRID*GRID);}

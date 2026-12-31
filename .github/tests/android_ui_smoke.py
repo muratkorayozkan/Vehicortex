@@ -205,6 +205,22 @@ def inspector_can_replay():
     expect("Replay log")
 
 
+def inspector_can_comparison():
+    launch(INSPECTOR, "MainActivity")
+    click("Modules")
+    click("CAN log analyser")
+    click("Compare logs")
+    expect("CAN log comparison", prefix=True)
+    click("Comparison sample")
+    report = expect("OFFLINE COMPARISON", prefix=True).get("text", "")
+    require("Candidate groups: 1" in report and "rise 0400" in report, "Expected synthetic bit candidate")
+    click("Candidate groups only")
+    full = expect("OFFLINE COMPARISON", prefix=True).get("text", "")
+    require("BASELINE_ONLY" in full and "ACTION_ONLY" in full, "Expected one-sided groups")
+    back()
+    expect("Compare logs")
+
+
 def inspector_vision():
     launch(INSPECTOR, "MainActivity")
     click("Modules")
@@ -249,6 +265,7 @@ def launcher_scenario():
     expect("CAN offline", prefix=True)
     click("Vehicle status")
     expect("Vehicle data")
+    expect("Live signals: 0/31", prefix=True)
     click_scroll("Replay scenario")
     expect("PARKED SCENARIO — NOT LIVE")
     expect("DEMO • 0.0 /", prefix=True)
@@ -310,7 +327,7 @@ def main():
     require(sdk == os.environ.get("ANDROID_API"), f"Unexpected API: {sdk}")
     require("Override size: 1024x600" in shell("wm", "size"), "Target resolution was not applied")
     suite = ET.Element("testsuite", name=f"Vehicortex UI API {sdk}")
-    cases = [inspector_home, inspector_dashboard, inspector_can_replay, inspector_vision,
+    cases = [inspector_home, inspector_dashboard, inspector_can_replay, inspector_can_comparison, inspector_vision,
              launcher_navigation, launcher_scenario, launcher_preferences]
     failures = 0
     lines = [f"### Android API {sdk} — 1024×600 UI regressions", "", "| Test | Result |", "|---|---|"]

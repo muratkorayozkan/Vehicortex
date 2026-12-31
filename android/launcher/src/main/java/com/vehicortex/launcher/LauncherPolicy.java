@@ -1,6 +1,8 @@
 package com.vehicortex.launcher;
 
 import java.text.Normalizer;
+import com.vehicortex.vehicle.VehicleState;
+import java.util.EnumMap;
 import java.util.Locale;
 
 /** Independent, platform-neutral layout and search rules. */
@@ -39,4 +41,22 @@ final class LauncherPolicy {
             :firstDifferent(primary,artist,displaySubtitle,displayDescription,source);
         return new MediaText(primary,secondary);
     }
+    /** Counts effective fresh readings, not connected transports or supported vehicle features. */
+    static final class Coverage {
+        final int total=VehicleState.Signal.values().length;
+        final int reported,estimated,unknown;
+        private final EnumMap<VehicleState.Source,Integer> sources;
+        private Coverage(VehicleState state,long now){
+            sources=new EnumMap<>(VehicleState.Source.class);int r=0,e=0;
+            if(state!=null&&!state.isDemo())for(VehicleState.Signal signal:VehicleState.Signal.values()){
+                VehicleState.Reading reading=state.read(signal,now);
+                if(reading==null||reading.quality==VehicleState.Quality.SYNTHETIC)continue;
+                if(reading.quality==VehicleState.Quality.ESTIMATED)e++;else r++;
+                Integer count=sources.get(reading.source);sources.put(reading.source,count==null?1:count+1);
+            }
+            reported=r;estimated=e;unknown=total-r-e;
+        }
+        int source(VehicleState.Source source){Integer n=sources.get(source);return n==null?0:n;}
+    }
+    static Coverage coverage(VehicleState state,long now){return new Coverage(state,now);}
 }

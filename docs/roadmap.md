@@ -100,3 +100,11 @@ See [OEM integration research and validation](oem-integration.md).
 - Implemented bounded timestamped classic CAN replay, time-based seek/play controls and ECU-separated standard OBD candidates with stale/missing handling and local CSV. Launcher refines standard MediaSession display metadata selection without proprietary tuner access.
 - Added deterministic core and Launcher regression cases and a generated replay UI scenario to the existing 1024×600 matrix. New Android builds and actual hardware remain subject to verification.
 - Next no-vehicle work: passive-log comparative analysis and signal change correlation; improve historical vision timestamp/coverage and registration alternatives. Real OEM Hiworld signals and physical camera validation remain parked hardware gates.
+
+### Comparative CAN analysis and age map — Inspector 0.13.0-dev / Launcher 0.7.0-dev
+
+- Prior replay/media package [passed both Android landscape emulator jobs, APK build, lint and host tests](https://github.com/muratkorayozkan/Vehicortex/actions/runs/52997527150) (205 Core and 81 Launcher checks); both development releases were published.
+- Implemented independent baseline/action capture comparison while preserving exact bus/ID/DLC separation, bit prevalence masks, low-sample and one-sided conditions, ranked candidates, local filtered export and [parked test protocol](can-capture-comparison.md).
+- Timed experimental vision coverage now selects the newest eligible capture by timestamp, uses consistent draw and ownership order and reports three age bands. Real capture timing remains unknown.
+- Launcher displays the count of actual fresh effective signals by source and reported/estimated/unavailable quality, excluding demo and stale data.
+- Next bench work: controlled repeated-log correlation beyond two conditions, registration algorithm alternatives and portable calibration/coverage report refinements. Hiworld mapping, actual camera coexistence and measured vision performance still require stationary target hardware.

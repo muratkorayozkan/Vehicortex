@@ -2,7 +2,7 @@
 
 ![Vehicortex — automotive intelligence platform](assets/brand/vehicortex-cover.svg)
 
-![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-lightgrey) ![Status](https://img.shields.io/badge/status-R%26D-blue) ![Target](https://img.shields.io/badge/target-Android-3DDC84) ![Inspector](https://img.shields.io/badge/Inspector-v0.11.0--dev-5C3EE8) ![Launcher](https://img.shields.io/badge/Launcher-v0.5.0--dev-087E8B)
+![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-lightgrey) ![Status](https://img.shields.io/badge/status-R%26D-blue) ![Target](https://img.shields.io/badge/target-Android-3DDC84) ![Inspector](https://img.shields.io/badge/Inspector-v0.12.0--dev-5C3EE8) ![Launcher](https://img.shields.io/badge/Launcher-v0.6.0--dev-087E8B)
 
 **The intelligence behind your vehicle.**
 
@@ -15,8 +15,8 @@ One repository, one main branch, two independently installable Android applicati
 | Component | Purpose | Status |
 | --- | --- | --- |
 | **Vehicortex Platform** | Shared vehicle data, diagnostics, vision and integration architecture | Active R&D |
-| **Vehicortex Inspector** | Hardware discovery, diagnostics and vision research laboratory | [v0.11.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.11.0-dev-52994824204-1) |
-| **Vehicortex Launcher** | Vehicle-oriented Android home screen and digital cockpit | [v0.5.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.5.0-dev-52994824204-1) |
+| **Vehicortex Inspector** | Hardware discovery, diagnostics and vision research laboratory | [v0.12.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.12.0-dev-52997527150-1) |
+| **Vehicortex Launcher** | Vehicle-oriented Android home screen and digital cockpit | [v0.6.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.6.0-dev-52997527150-1) |
 
 The **Local Assistant** is an additional planned capability, currently represented by an empty menu in both applications, not a third APK.
 
@@ -26,13 +26,13 @@ Development and diagnostic laboratory for exploring hardware, validating vehicle
 
 - Hardware discovery, device reports and local vendor APK/report export. Development source adds a compact OEM candidate summary (NWD, Allwinner and Hiworld software hints).
 - Camera discovery, foreground camera viewer and diagnostics.
-- Offline classic CAN log analysis and standard OBD-II response candidates. Development source adds bounded recorded replay, individual ECU selection, freshness and timeline CSV.
+- Offline classic CAN log analysis and standard OBD-II response candidates. Bounded recorded replay, individual ECU selection, freshness and timeline CSV. Development source adds [baseline/action bit comparison](docs/can-capture-comparison.md).
 - Simulated vehicle telemetry, timestamped CSV recording/replay, bounded local session history and local geometry profiles.
 - Experimental lens correction, ground-plane perspective transformation and reusable calibration profiles.
 - Bounded rigid-motion matching, historical image mosaics with coverage masks, synthetic sequence and stress benchmarks, age-window experiments on synthetic timestamps, and offline vision reports.
 - BLE discovery and future vehicle transport integration; ESP32 integration currently deferred.
 
-[Inspector build and module guide](android/README.md) · [Inspector releases](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.11.0-dev-52994824204-1)
+[Inspector build and module guide](android/README.md) · [Inspector releases](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.12.0-dev-52997527150-1)
 
 ## Vehicortex Launcher
 
@@ -48,7 +48,7 @@ Standalone, user-selectable Android launcher designed for widescreen vehicle dis
 
 CAN/OBD/MCU live telemetry, direct OEM radio/camera integration and head-unit compatibility are not yet established. Launcher does not replace the factory HOME app automatically.
 
-[Launcher build and user guide](android/launcher/README.md) · [Launcher releases](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.5.0-dev-52994824204-1)
+[Launcher build and user guide](android/launcher/README.md) · [Launcher releases](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.6.0-dev-52997527150-1)
 
 ## Platform development
 
@@ -111,6 +111,8 @@ Arrows show code dependencies and feature relationships, not runtime communicati
 [Platform architecture](docs/architecture.md)
 
 ## Latest development source
+
+- Inspector **v0.13.0-dev** / Launcher **v0.7.0-dev**: offline baseline/action CAN comparison, synthetic three-band vision age map and source-aware live data coverage. Android CI and hardware validation pending.
 
 - Inspector **v0.12.0-dev** / Launcher **v0.6.0-dev**: recorded CAN/OBD playback, time-aware ECU-separated candidates, timeline CSV and OEM MediaSession display metadata. CI and hardware validation pending.
 

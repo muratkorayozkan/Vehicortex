@@ -81,7 +81,7 @@ public class LauncherActivity extends Activity {
     }};
     private final List<CockpitGraphic> graphics=new ArrayList<>();
     private final Handler handler=new Handler(Looper.getMainLooper());
-    private TextView statusLine,mediaTitle,mediaSubtitle,tripSummary,nowPlayingVolume;
+    private TextView statusLine,liveCoverage,mediaTitle,mediaSubtitle,tripSummary,nowPlayingVolume;
     private ImageView albumArt;
     private android.graphics.Bitmap lastMediaArt;
     private ProgressBar mediaProgress;
@@ -197,7 +197,7 @@ public class LauncherActivity extends Activity {
         turkish=LauncherStrings.turkish(prefs.getString("language","system"),Locale.getDefault());light=isLight();BG=light?0xffedf3f7:0xff0b1019;PANEL=light?0xfff9fcff:0xff151e2c;TILE=light?0xffdce8ed:0xff243345;TEXT=light?0xff142538:0xffedf5f6;MUTED=light?0xff456172:0xffaac0ca;ACCENT=light?0xff08776e:0xff69e0c7;
         getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(light?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR:0);
-        readings.clear();provenance.clear();graphics.clear();scenarioStatus=null;scenarioPlay=null;statusLine=mediaTitle=mediaSubtitle=tripSummary=nowPlayingVolume=null;albumArt=null;lastMediaArt=null;mediaProgress=null;mediaPlay=mediaPrevious=mediaNext=null;
+        readings.clear();provenance.clear();graphics.clear();scenarioStatus=null;scenarioPlay=null;statusLine=liveCoverage=mediaTitle=mediaSubtitle=tripSummary=nowPlayingVolume=null;albumArt=null;lastMediaArt=null;mediaProgress=null;mediaPlay=mediaPrevious=mediaNext=null;
         int margin=split()?4:10;root=column(margin);root.setBackgroundColor(BG);root.setFocusableInTouchMode(true);
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,insets)->{
             v.setPadding(dp(margin)+insets.getSystemWindowInsetLeft(),dp(margin)+insets.getSystemWindowInsetTop(),
@@ -311,6 +311,7 @@ public class LauncherActivity extends Activity {
     }
     private void renderVehicle(LinearLayout body){
         addFull(body,text("No verified CAN, OBD or MCU transport attached. GPS, if enabled, is a separately labeled estimate.",13,MUTED,false),-2);
+        liveCoverage=text("",12,ACCENT,true);addFull(body,liveCoverage,-2);
         LinearLayout row=row();int n=0;
         for(VehicleState.Signal signal:VehicleState.Signal.values()){addWeighted(row,vehicleMetric(signal,live),-2);if(++n%(split()?4:2)==0){body.addView(row);row=row();}}
         if(n%(split()?4:2)!=0)body.addView(row);
@@ -498,11 +499,21 @@ public class LauncherActivity extends Activity {
             TextView tag=provenance.get(signal);if(tag!=null)updateText(tag,source);
             updateDescription(e.getValue(),tr(signal.label)+" "+display+" "+source);
         }
+        if(liveCoverage!=null){
+            LauncherPolicy.Coverage c=LauncherPolicy.coverage(live,now);
+            updateText(liveCoverage,tr("Live signals")+": "+(c.reported+c.estimated)+"/"+c.total+"  •  "+tr("REPORTED")+" "+c.reported+"  •  "+tr("ESTIMATED")+" "+c.estimated+"  •  "+tr("Unavailable")+" "+c.unknown
+                +"\nCAN "+c.source(VehicleState.Source.CAN)+"  •  OEM "+c.source(VehicleState.Source.OEM)+"  •  OBD "+c.source(VehicleState.Source.OBD)+"  •  MCU "+c.source(VehicleState.Source.MCU)+"  •  GPS "+c.source(VehicleState.Source.GPS));
+        }
         for(CockpitGraphic graphic:graphics)graphic.invalidate();
     }
     private void refreshLive(){
         refreshVehicleReadings();long now=SystemClock.elapsedRealtime();
-        if(statusLine!=null){updateText(statusLine,tr("CAN offline")+"  •  "+tr(live.read(VehicleState.Signal.SPEED,now)!=null?"GPS speed":"GPS speed unavailable")+"  •  "+connectionStatus());}
+        if(statusLine!=null){
+            VehicleState.Reading speed=live.read(VehicleState.Signal.SPEED,now);
+            LauncherPolicy.Coverage c=LauncherPolicy.coverage(live,now);
+            String speedLabel=speed==null?tr("GPS speed unavailable"):speed.source==VehicleState.Source.GPS?tr("GPS speed"):tr("Speed")+" "+speed.source.name();
+            updateText(statusLine,(c.source(VehicleState.Source.CAN)==0?tr("CAN offline"):tr("CAN readings")+" "+c.source(VehicleState.Source.CAN))+"  •  "+speedLabel+"  •  "+connectionStatus());
+        }
         if(tripSummary!=null)updateText(tripSummary,trip==null?tr("Not recording"):formatTrip(trip));
         if(mediaTitle!=null)refreshMedia();
     }

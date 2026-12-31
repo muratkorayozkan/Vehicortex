@@ -40,9 +40,20 @@ final class CanLog {
         for(int i=0;i<bytes.length;i++)bytes[i]=(byte)Integer.parseInt(hex.substring(i*2,i*2+2),16);
         return new Frame(time==null?"":time,bus,id,bytes);
     }
+    /** Independent bit observation counts per actual payload length. */
+    static final class BitStats {
+        final int[] ones;
+        int count;
+        BitStats(int dlc){ones=new int[dlc*8];}
+        void add(byte[] data){
+            count++;
+            for(int i=0;i<data.length;i++)for(int b=0;b<8;b++)if(((data[i]&255)&(1<<b))!=0)ones[i*8+b]++;
+        }
+    }
     static final class Stats {
         int count, lengthChanges, payloadChanges;
         final int[] byteChanges=new int[8];
+        final BitStats[] byDlc=new BitStats[9];
         byte[] last;
         double firstTime=Double.NaN,lastTime=Double.NaN,intervalSum,minInterval=Double.POSITIVE_INFINITY,maxInterval;
         int intervals,nonMonotonic;
@@ -51,6 +62,7 @@ final class CanLog {
         }
         void add(Frame f){
             count++;
+            int length=f.data.length;if(byDlc[length]==null)byDlc[length]=new BitStats(length);byDlc[length].add(f.data);
             if(last!=null){
                 if(last.length!=f.data.length)lengthChanges++;
                 if(!Arrays.equals(last,f.data))payloadChanges++;

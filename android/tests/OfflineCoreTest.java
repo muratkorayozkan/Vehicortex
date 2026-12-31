@@ -108,6 +108,31 @@ public final class OfflineCoreTest {
         CanReplay boundedReplay=new CanReplay();
         for(int i=0;i<=CanReplay.MAX_FRAMES;i++)boundedReplay.add(CanLog.parse("(1) can0 123#00"),null);
         expect(boundedReplay.limited&&boundedReplay.size()==CanReplay.MAX_FRAMES&&boundedReplay.omitted==1,"replay frame cap");
+        CanLog.Result base=CanLog.read(new StringReader(
+            "can0 123#8000\ncan0 123#8000\ncan0 123#8000\ncan0 123#8000\n"
+            +"can0 123#AA\ncan1 123#00\ncan1 123#00\ncan1 123#00\n"
+            +"can0 222#00\ncan0 333#01\ncan0 444#FF\ncan0 444#FF\ncan0 444#FF\n"));
+        CanLog.Result changed=CanLog.read(new StringReader(
+            "can0 123#1410\ncan0 123#1410\ncan0 123#1410\ncan0 123#0410\n"
+            +"can0 123#000000\ncan1 123#00\ncan1 123#00\ncan1 123#00\n"
+            +"can0 222#FF\ncan0 555#01\ncan0 444#FF\ncan0 444#FF\ncan0 444#FF\n"));
+        CanComparison comparison=CanComparison.compare(base,changed);
+        CanComparison.Row strongest=comparison.rows.get(0);
+        expect(comparison.candidates==1&&strongest.key.equals("can0 123")&&strongest.dlc==2,"candidate group and ranking");
+        expect(strongest.stableBits==3&&strongest.shiftedBits==1,"stable and shift bits separate");
+        expect(CanComparison.Row.hex(strongest.rise).equals("0410")&&CanComparison.Row.hex(strongest.fall).equals("8000"),"byte mask rise and fall");
+        expect(CanComparison.Row.hex(strongest.shift).equals("1000"),"nonconstant prevalence shift");
+        expect(comparison.lowSample==1&&comparison.baselineOnly==2&&comparison.actionOnly==2,"one-sided DLC groups and low sample");
+        expect(comparison.render("can1",true).contains("No matching groups"),"filter and bus isolation");
+        expect(comparison.render("123",false).contains("can0 123 DLC 1")&&comparison.render("123",false).contains("can0 123 DLC 3"),"DLC lengths never merged");
+        expect(comparison.csv("",true).contains("0410,8000,1000,3,1,1.000")&&!comparison.csv("",true).contains("can1 123"),"candidate CSV masks, filter and provenance");
+        expect(comparison.csv("",false).contains("OFFLINE_UNVERIFIED"),"comparison cannot claim live data");
+        expect(CanComparison.compare(base,base).candidates==0,"identical condition no candidates");
+        expect(CanComparison.compare(changed,base).rows.get(0).fall[0]==4,"reverse conditions invert stable changes");
+        expect(CanComparison.compare(CanLog.read(new StringReader("")),base).candidates==0,"empty baseline cannot create candidates");
+        CanLog.Result formula=CanLog.read(new StringReader("=bus 123#00\n=bus 123#00\n=bus 123#00"));
+        expect(CanComparison.compare(formula,formula).csv("",false).contains("\"'=bus 123\""),"comparison CSV formula escaped");
+        base.limited=true;expect(CanComparison.compare(base,changed).summary().contains("IMPORT LIMITED"),"partial comparison captures disclosed");
         StringBuilder large=new StringBuilder();
         for(int i=0;i<CanLog.MAX_LINES+1;i++)large.append("can0 123#01020304\n");
         long started=System.nanoTime();CanLog.Result bounded=CanLog.read(new StringReader(large.toString()));
@@ -178,6 +203,22 @@ public final class OfflineCoreTest {
         expect(!new VehicleSession.Sample(0,0.0,800.0,0.0,VehicleSession.Gear.NEUTRAL).guidance(),"neutral guidance hidden");
         expect(!new VehicleSession.Sample(0,0.0,800.0,null,VehicleSession.Gear.REVERSE).guidance(),"unknown angle guidance hidden");
         expect(VehicleSession.demo(1800).csv().equals(VehicleSession.demo(1800).csv()),"deterministic demo");
+        HistoryCoverage.Footprint recentTile=new HistoryCoverage.Footprint(40,40,new RigidMotion.Pose(0,0,0),3000);
+        HistoryCoverage.Footprint midTile=new HistoryCoverage.Footprint(40,40,new RigidMotion.Pose(50,0,0),2250);
+        HistoryCoverage.Footprint oldTile=new HistoryCoverage.Footprint(40,40,new RigidMotion.Pose(100,0,0),1000);
+        HistoryCoverage.Footprint olderOverlap=new HistoryCoverage.Footprint(40,40,new RigidMotion.Pose(0,0,0),1500);
+        HistoryCoverage.Footprint futureAge=new HistoryCoverage.Footprint(40,40,new RigidMotion.Pose(120,0,0),5000);
+        HistoryCoverage.Footprint unknownAge=new HistoryCoverage.Footprint(40,40,new RigidMotion.Pose(0,0,0));
+        HistoryCoverage.Result ageBands=HistoryCoverage.measureAt(Arrays.asList(recentTile,midTile,oldTile,olderOverlap,futureAge),3000,2000);
+        expect(ageBands.newestIndex==0&&ageBands.ownerAt(0,0)==1,"timed newest capture wins even out of file order");
+        expect(ageBands.drawOrder().equals(Arrays.asList(2,3,1,0)),"timed draw order matches ownership");
+        expect(ageBands.ageBand(0)==0&&ageBands.ageBand(1)==1&&ageBands.ageBand(2)==2&&ageBands.ageBand(4)==-1,"three age bands and excluded future");
+        expect(ageBands.ageCells[0]>0&&ageBands.ageCells[1]>0&&ageBands.ageCells[2]>0,"all age bands observed");
+        expect(ageBands.ageCells[0]+ageBands.ageCells[1]+ageBands.ageCells[2]+ageBands.unknown==HistoryCoverage.GRID*HistoryCoverage.GRID,"age histogram partitions map");
+        expect(ageBands.latest==ageBands.ageCells[0],"latest eligible capture counted");
+        expect(HistoryCoverage.measureAt(Arrays.asList(recentTile,recentTile),3000,0).ownerAt(0,0)==2,"equal timestamps preserve input tie break");
+        HistoryCoverage.Result noEligible=HistoryCoverage.measureAt(Arrays.asList(futureAge,unknownAge),3000,2000);
+        expect(noEligible.newestIndex==-1&&noEligible.unknown==HistoryCoverage.GRID*HistoryCoverage.GRID,"no eligible tiles entirely unknown");
         expect(VehicleSession.demo(9000).gear==VehicleSession.Gear.FORWARD&&VehicleSession.demo(14400).gear==VehicleSession.Gear.REVERSE,"demo gear cycle");
         expect(VehicleSession.Profile.parse(profile.csv()).csv().equals(profile.csv()),"profile roundtrip");
         for(String bad:new String[]{
