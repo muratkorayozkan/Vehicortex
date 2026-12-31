@@ -106,7 +106,7 @@ ESP32 BLE/GATT communication is explicitly deferred. Live CAN/OBD acquisition, v
 
 - [x] Source: independent package and Gradle app; no permissions or shared services. Explicit HOME and LAUNCHER filters; no programmatic default change.
 - [x] Source: responsive home, unavailable speed/RPM placeholders, configurable component-based favorites, local clock, searchable launchable-app grid, Inspector/settings shortcuts and explicit default-home settings.
-- [ ] CI: launcher policy tests, assembleDebug, lintDebug and Launcher prerelease; shared project Inspector checks must not publish an unchanged Inspector APK.
+- [x] CI run 52944321442: all 12 launcher policy checks, Android assembleDebug and lintDebug passed; [Launcher 0.1.0-dev prerelease published](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.1.0-dev-52944321442-1). Inspector verification run 52944321455 also passed and publication was skipped, retaining its independent v0.8.0-dev release.
 - [ ] A31: install alongside Inspector 0.8.0-dev; first open as a normal app, simulate 1024×600 landscape, verify all home controls, real clock, unknown speed and RPM, app search, assign/clear/restore favorites, relaunch, launch Inspector and return, rotation, narrow layout and missing/uninstalled-app fallback.
 - [ ] A31: optional user-approved HOME selection, Home key returning to launcher, restore original Home via system settings, verify normal phone use; no default selection without explicit approval.
 - [ ] K2401 parked: confirm HOME selection is supported, OEM launcher restore, steering wheel controls, startup/resume and unchanged OEM reverse camera response. Stop if any OEM behavior is degraded.
