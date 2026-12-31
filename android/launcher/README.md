@@ -1,6 +1,6 @@
 # Vehicortex Launcher
 
-Independent Android APK, package `com.vehicortex.launcher`, version 0.2.0-dev. Inspector remains a separate app.
+Independent Android APK, package `com.vehicortex.launcher`, version 0.3.0-dev. Inspector remains a separate app.
 
 ## Dashboard
 - Speed/RPM, vehicle schematic and four configurable metric cards (tap for full vehicle data; long press to replace). All vehicle fields are unavailable until measured. GPS can optionally provide labeled speed estimates only.
@@ -9,6 +9,12 @@ Independent Android APK, package `com.vehicortex.launcher`, version 0.2.0-dev. I
 - Compatible Android media sessions require user-enabled notification access. No notification content is stored or exported. Media volume is the Android media stream, not verified MCU volume.
 - GPS journeys are explicit, foreground-only; opening another app ends the trip. Local summaries are limited to 50 and store no coordinates. Data can be deleted. No background tracking; no internet permission. Unavailable/stale GPS speed is blank.
 - Default home app opens the Android system picker, not an automatic replacement. First test as a regular app; restore OEM Home before uninstalling. System widget picker and OEM app support depend on firmware.
+
+## 0.3.0-dev additions
+- System/English/Turkish UI preference, display scale and three schematic body colors; unknown signal outlines versus known off/on. Android-owned UI can retain the system language.
+- Three local saved destinations open maps search via the chosen compatible app or system chooser. No embedded map or maneuver/ETA integration yet.
+- Numeric journey history totals and explicit CSV export (no coordinates); older text summaries retained without conversion.
+- Shared pure Java vehicle API in core, independent live/demo instances and per-source freshness. No live vehicle transport.
 
 ## Build
 From `android/`, JDK 17, Gradle 8.9, Android SDK 35:

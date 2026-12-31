@@ -1,4 +1,5 @@
 package com.vehicortex.inspector;
+import com.vehicortex.vehicle.VehicleState;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -237,10 +238,16 @@ public class DemoDashboard extends Activity {
     @Override protected void onPause(){stopPlayback();if(capture!=null)finishRecord();handler.removeCallbacks(tick);super.onPause();}
     @Override protected void onResume(){super.onResume();render();}
     private String number(Double v,String unit){return v==null?"—":String.format(Locale.US,"%.0f%s",v,unit);}
+    private final VehicleState displayState=VehicleState.demo();
     private void render(){
         if(speed==null||rpm==null||steer==null||gear==null||wheelbase==null||width==null||overhang==null||view==null||changingProfile)return;
         shown=current();shownProfile=mode==Mode.REPLAY&&last!=null?last.profile:profile;
-        speedValue.setText(number(shown.speed," km/h"));rpmValue.setText(number(shown.rpm," rpm"));steerValue.setText(number(shown.angle,"°"));
+        displayState.clear();
+        long displayTime=android.os.SystemClock.elapsedRealtime();
+        if(shown.speed!=null)displayState.put(VehicleState.Signal.SPEED,shown.speed,VehicleState.Source.DEMO,displayTime);
+        if(shown.rpm!=null)displayState.put(VehicleState.Signal.RPM,shown.rpm,VehicleState.Source.DEMO,displayTime);
+        if(shown.angle!=null)displayState.put(VehicleState.Signal.STEERING,shown.angle,VehicleState.Source.DEMO,displayTime);
+        speedValue.setText(displayState.display(VehicleState.Signal.SPEED,displayTime));rpmValue.setText(displayState.display(VehicleState.Signal.RPM,displayTime));steerValue.setText(displayState.display(VehicleState.Signal.STEERING,displayTime));
         gearValue.setText(shown.gear==VehicleSession.Gear.REVERSE?"R":shown.gear==VehicleSession.Gear.FORWARD?"D":shown.gear==VehicleSession.Gear.NEUTRAL?"N":"—");
         String age="";
         if(mode==Mode.REPLAY&&last!=null){VehicleSession.Sample sample=last.latest(cursor);age=sample==null?" • no sample":" • age "+(cursor-sample.timeMs)+" ms"+(cursor-sample.timeMs>VehicleSession.FRESH_MS?" (stale)":"");}

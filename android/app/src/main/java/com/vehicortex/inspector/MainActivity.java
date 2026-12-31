@@ -14,6 +14,7 @@ import org.json.*;
 public class MainActivity extends Activity {
     private TextView output;
     private String report = "";
+    private String technicalExport="";
     private ScrollView navScroll;
     private LinearLayout reportPanel;
     private Button homeButton;
@@ -23,6 +24,7 @@ public class MainActivity extends Activity {
     private int currentScreen=HOME;
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if(state!=null)technicalExport=state.getString("technicalExport","");
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(12),dp(8),dp(12),dp(8));
         LinearLayout header=new LinearLayout(this);header.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -74,6 +76,9 @@ public class MainActivity extends Activity {
         });
         if(android.os.Build.VERSION.SDK_INT>=29)addButton(reports,"Downloads",v->{if(!report.isEmpty())ReportFiles.downloads(this,"Vehicortex-hardware",".json","application/json",report);});
         reportPanel.addView(reports);
+        LinearLayout safeRow=new LinearLayout(this);
+        addButton(safeRow,"Technical summary",v->exportTechnicalSummary());
+        reportPanel.addView(safeRow);
         output = new TextView(this);output.setTextIsSelectable(true);output.setTextSize(13);output.setPadding(dp(6),dp(6),dp(6),dp(6));
         ScrollView scroll = new ScrollView(this);scroll.setBackgroundColor(0xff132332);scroll.addView(output);
         reportPanel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -95,7 +100,7 @@ public class MainActivity extends Activity {
         if(currentScreen==REPORT&&report.isEmpty())refresh();
     }
     @Override protected void onSaveInstanceState(Bundle state){
-        super.onSaveInstanceState(state);state.putInt("screen",currentScreen);
+        super.onSaveInstanceState(state);state.putInt("screen",currentScreen);state.putString("technicalExport",technicalExport);
     }
     @Override public void onBackPressed(){if(currentScreen!=HOME)showScreen(HOME);else super.onBackPressed();}
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
@@ -116,6 +121,27 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request==81&&result==RESULT_OK&&data!=null&&data.getData()!=null&&!report.isEmpty())ReportFiles.write(this,data.getData(),report);
+        if(request==82&&result==RESULT_OK&&data!=null&&data.getData()!=null&&!technicalExport.isEmpty()){ReportFiles.write(this,data.getData(),technicalExport);technicalExport="";}
+        else if(request==82)technicalExport="";
+    }
+    /** Deliberately allowlist technical fields. The original hardware report remains local and separate. */
+    private void exportTechnicalSummary(){
+        if(report.isEmpty()){Toast.makeText(this,"Refresh hardware report first",Toast.LENGTH_LONG).show();return;}
+        try{JSONObject raw=new JSONObject(report),safe=new JSONObject();
+            if(raw.has("error"))throw new JSONException("Report unavailable");
+            safe.put("schema_version",1);safe.put("scope","technical_summary_no_device_model_or_packages");
+            for(String name:new String[]{"android","sdk","screen_width","screen_height","density_dpi","ram_bytes","gles","camera1_count","camera2_status","usb_status"}){
+                if(raw.has(name))safe.put(name,raw.get(name));
+            }
+            JSONArray camera=raw.optJSONArray("camera2"),usb=raw.optJSONArray("usb");
+            safe.put("camera2_count",camera==null?0:camera.length());safe.put("usb_count",usb==null?0:usb.length());
+            String payload=safe.toString(2);
+            String[] options=Build.VERSION.SDK_INT>=29?new String[]{"Save JSON","Save to Downloads"}:new String[]{"Save JSON"};
+            new android.app.AlertDialog.Builder(this).setTitle("Technical summary (no device model)").setItems(options,(d,w)->{
+                if(w==1)ReportFiles.downloads(this,"Vehicortex-technical-summary",".json","application/json",payload);
+                else{technicalExport=payload;ReportFiles.choose(this,82,"Vehicortex-technical-summary.json","application/json");}
+            }).setNegativeButton("Cancel",null).show();
+        }catch(Exception e){Toast.makeText(this,"Technical summary unavailable",Toast.LENGTH_LONG).show();}
     }
     private boolean scanning;
     private void refresh(){
@@ -145,7 +171,7 @@ public class MainActivity extends Activity {
             root.put("gles",am.getDeviceConfigurationInfo().getGlEsVersion());
             android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
             getWindowManager().getDefaultDisplay().getRealMetrics(dm);
-            root.put("screen_width",dm.widthPixels); root.put("screen_height",dm.heightPixels);
+            root.put("screen_width",dm.widthPixels); root.put("screen_height",dm.heightPixels);root.put("density_dpi",dm.densityDpi);
             JSONArray cameras = new JSONArray();
             try {
                 CameraManager cm = (CameraManager)getSystemService(CAMERA_SERVICE);

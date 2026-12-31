@@ -1,4 +1,5 @@
 package com.vehicortex.launcher;
+import com.vehicortex.vehicle.VehicleState;
 
 public final class LauncherPolicyTest {
     private static int count;
@@ -31,11 +32,21 @@ public final class LauncherPolicyTest {
         check(vehicle.put(VehicleState.Signal.HEADLIGHTS,1,VehicleState.Source.CAN,1000),"headlights on");
         check(vehicle.active(VehicleState.Signal.HEADLIGHTS,1001),"headlight graphic active");
         check(!vehicle.active(VehicleState.Signal.HEADLIGHTS,7000),"stale lamp not active");
-        VehicleState preview=new VehicleState();
+        VehicleState preview=VehicleState.demo();
         check(preview.put(VehicleState.Signal.DOOR_FL,1,VehicleState.Source.DEMO,1),"demo door");
         check(preview.active(VehicleState.Signal.DOOR_FL,9000),"demo stays until clear");
         check(vehicle.read(VehicleState.Signal.DOOR_FL,9000)==null,"demo independent");
         preview.clear();check(!preview.active(VehicleState.Signal.DOOR_FL,9000),"demo clear");
+        check(!vehicle.put(VehicleState.Signal.RPM,800,VehicleState.Source.DEMO,1),"live rejects demo");
+        check(!preview.put(VehicleState.Signal.RPM,800,VehicleState.Source.CAN,1),"demo rejects live");
+        check(vehicle.put(VehicleState.Signal.SPEED,40,VehicleState.Source.CAN,2000),"vehicle speed");
+        check(vehicle.put(VehicleState.Signal.SPEED,42,VehicleState.Source.GPS,2100),"independent GPS");
+        check(vehicle.read(VehicleState.Signal.SPEED,2100).source==VehicleState.Source.CAN,"CAN preferred");
+        check(vehicle.read(VehicleState.Signal.SPEED,7001).source==VehicleState.Source.GPS,"GPS fallback when CAN stale");
+        check(vehicle.read(VehicleState.Signal.SPEED,7101)==null,"both sources stale");
+        check(!vehicle.active(VehicleState.Signal.HEADLIGHTS,2501),"fast lamp expires");
+        vehicle.clear(VehicleState.Source.GPS);
+        check(vehicle.read(VehicleState.Signal.SPEED,2200).source==VehicleState.Source.CAN,"GPS clear preserves CAN");
         TripAccumulator trip=new TripAccumulator();
         check(!trip.add(0,0,50,10,1000),"bad accuracy rejected");
         check(trip.add(0,0,5,10,1000),"first fix");
@@ -49,6 +60,14 @@ public final class LauncherPolicyTest {
         check(trip.km()==before,"gap excluded");
         check(trip.max()==36.0,"speed units");
         check(trip.durationMs()==19000,"trip duration");
+        TripSummary summary=new TripSummary(1000,3600000,30,55,100);
+        check(summary.average()==30,"weighted journey average");
+        check(summary.csv().equals("1000,3600000,30.00000,30.00,55.00,100"),"numeric CSV only");
+        try{new TripSummary(1,1,Double.NaN,1,2);check(false,"invalid trip");}catch(IllegalArgumentException e){check(true,"invalid trip rejected");}
+        check(LauncherStrings.turkish("system",new java.util.Locale("tr","TR")),"system Turkish");
+        check(!LauncherStrings.turkish("en",new java.util.Locale("tr","TR")),"English overrides");
+        check(LauncherStrings.get("Headlights",true).equals("Farlar"),"light translation");
+        check(LauncherStrings.get("Headlights",false).equals("Headlights"),"English label");
         System.out.println("PASS: "+count+" launcher policy checks");
     }
 }

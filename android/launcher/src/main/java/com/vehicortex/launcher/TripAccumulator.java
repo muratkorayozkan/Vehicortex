@@ -1,5 +1,7 @@
 package com.vehicortex.launcher;
 
+import com.vehicortex.vehicle.VehicleState;
+
 /** Foreground-only GPS journey; rejects inaccurate, stale or discontinuous segments. */
 final class TripAccumulator {
     private double distance;

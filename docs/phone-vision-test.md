@@ -39,3 +39,7 @@ Establish coordinate signs for the BEV before comparisons (image X right, Y down
 - Record phone elapsed times and any memory/thermal symptoms; choose latency targets only after the baseline. Repeat on the actual K2401 later with its own physical camera and OEM camera coexistence checks.
 
 No automatic vehicle control, live acquisition, parking aid, or production 360° validation is implied by success on this dataset.
+
+### Inspector 0.9.0-dev — held-out ground reference measurements
+
+After fitting the measured rectangle, select Ground check. Tap three or more independently measured, distinct interior reference marks (maximum 12); enter physical X (right) and Y (down) from the rectangle's top-left in metres. Choose Check result and export Vision report. Record RMS and maximum millimetre error. Do not use fitted corners or estimate reference coordinates from the image; compare separately for raw and corrected same-camera images. This is a measured test, not a calibration certificate.

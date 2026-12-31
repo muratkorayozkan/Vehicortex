@@ -119,3 +119,11 @@ ESP32 BLE/GATT communication is explicitly deferred. Live CAN/OBD acquisition, v
 - [ ] Bench device: install separately from Inspector, 1024×600 / 240 dpi and native landscape; verify compact cockpit, all dashboard cards, drawer, theme, widget picker/cancel/removal, screen saver, source labels and unavailable states, permission accept/deny, media controls and journey save/delete/stop-on-pause.
 - [ ] Parked demo: each lamp/door/trunk toggle, reverse lights, clear on leave/background. No simulated data on the real dashboard.
 - [ ] Parked K2401: OEM reverse/home restoration; verify Android media/radio and actual read-only vehicle state. Only after stationary verification, measure real live indicator/brake/headlamp updates under controlled conditions; no actuator commands.
+
+## Inspector 0.9.0-dev / Launcher 0.3.0-dev
+
+- [ ] CI: both independent Android builds, lint and expanded host regressions; record actual release links after verification.
+- [ ] Launcher bench: system/English/Turkish preference, text scales, all car colors, missing/on/off schematic state and demo clearing; map search shortcuts (empty, saved, unsupported app fallback), structured GPS summary history, CSV export/cancel and legacy summary preservation. Check 1024×600/240 dpi and native landscape.
+- [ ] Inspector bench: real upright measured photo, four corners and 3–12 independent interior checkpoints; compare per-point RMS/max against independently measured references, reject duplicates and invalid input, export report; compare raw-lens/corrected runs separately.
+- [ ] Inspector technical summary: picker and Downloads, verify allowlisted Android/API/display/density/graphics/counts and absence of manufacturer/model, package names, USB IDs or raw frames; full local hardware report unaffected.
+- [ ] Shared state: live transport remains unavailable; test actual source precedence and freshness only after verified hardware inputs. No actuation.

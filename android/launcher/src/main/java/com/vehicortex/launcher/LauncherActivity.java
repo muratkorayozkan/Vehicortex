@@ -1,5 +1,7 @@
 package com.vehicortex.launcher;
 
+import com.vehicortex.vehicle.VehicleState;
+
 import android.app.Activity;
 import android.Manifest;
 import android.annotation.SuppressLint;
@@ -59,9 +61,9 @@ public class LauncherActivity extends Activity {
     private static final String[] SLOTS={"Navigation","Music","Phone","Favorite","Radio","Camera"};
     private static final String INSPECTOR="com.vehicortex.inspector";
     private static final int HOME=0, DRAWER=1, CONFIG=2, VEHICLE=3, TRIPS=4, PREVIEW=5, ASSISTANT=6, SAVER=7;
-    private static final int LOCATION_PERMISSION=12, BT_PERMISSION=13, WIDGET_PICK=14,WIDGET_CONFIG=15;
+    private static final int LOCATION_PERMISSION=12, BT_PERMISSION=13, WIDGET_PICK=14,WIDGET_CONFIG=15,TRIP_EXPORT=16;
     private static final VehicleState.Signal[] DEFAULT_METRICS={VehicleState.Signal.FUEL,VehicleState.Signal.COOLANT,VehicleState.Signal.VOLTAGE,VehicleState.Signal.RANGE};
-    private final VehicleState live=new VehicleState(), demo=new VehicleState();
+    private final VehicleState live=new VehicleState(), demo=VehicleState.demo();
     private final EnumMap<VehicleState.Signal,TextView> readings=new EnumMap<>(VehicleState.Signal.class);
     private final List<CockpitGraphic> graphics=new ArrayList<>();
     private final Handler handler=new Handler(Looper.getMainLooper());
@@ -69,7 +71,7 @@ public class LauncherActivity extends Activity {
     private ImageView albumArt;
     private ProgressBar mediaProgress;
     private Button mediaPlay,mediaPrevious,mediaNext;
-    private boolean foreground,light,gpsListening;
+    private boolean foreground,light,gpsListening,turkish;
     private long lastInteraction;
     private TripAccumulator trip;
     private long tripStarted;
@@ -79,7 +81,7 @@ public class LauncherActivity extends Activity {
     private final LocationListener gpsListener=new LocationListener(){
         @Override public void onLocationChanged(Location l){acceptLocation(l);}
         @Override public void onProviderEnabled(String provider){}
-        @Override public void onProviderDisabled(String provider){live.clear();}
+        @Override public void onProviderDisabled(String provider){live.clear(VehicleState.Source.GPS);}
         @Override public void onStatusChanged(String provider,int status,Bundle extras){}
     };
     private final Runnable tick=new Runnable(){public void run(){
@@ -140,6 +142,15 @@ public class LauncherActivity extends Activity {
         if(handler==null||handler.activityInfo==null||!getPackageName().equals(handler.activityInfo.packageName))super.onBackPressed();
     }
 
+    private String tr(String key){return LauncherStrings.get(key,turkish);}
+    private Locale uiLocale(){return turkish?new Locale("tr","TR"):Locale.ENGLISH;}
+    private float textScale(){String s=prefs.getString("display_scale","Standard");return "Compact".equals(s)?0.9f:"Large".equals(s)?1.12f:1f;}
+    private int carColor(){String c=prefs.getString("car_color","Blue");return "Silver".equals(c)?0xff9daebd:"Graphite".equals(c)?0xff4c5564:0xff46617b;}
+    private String displayed(VehicleState state,VehicleState.Signal signal,long now){VehicleState.Reading r=state.read(signal,now);
+        if(r==null)return signal.unit.isEmpty()?"—":"— "+signal.unit;if(signal.binary())return tr(r.value==1?"ON":"OFF");
+        int decimals=signal.unit.equals("bar")||signal.unit.equals("L/100 km")||signal==VehicleState.Signal.VOLTAGE?1:0;
+        return String.format(uiLocale(),"%."+decimals+"f %s",r.value,signal.unit);
+    }
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     private int widthDp(){return getResources().getConfiguration().screenWidthDp;}
     private boolean split(){return LauncherPolicy.splitHome(widthDp(),getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE);}
@@ -151,11 +162,11 @@ public class LauncherActivity extends Activity {
         v.setPadding(dp(spacing),dp(spacing),dp(spacing),dp(spacing));return v;
     }
     private TextView text(String title,float size,int color,boolean bold){
-        TextView t=new TextView(this);t.setText(title);t.setTextSize(size);t.setTextColor(color);
+        TextView t=new TextView(this);t.setText(tr(title));t.setTextSize(size*textScale());t.setTextColor(color);
         if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;
     }
     private Button button(String label, View.OnClickListener click){
-        Button b=new Button(this);b.setAllCaps(false);b.setText(label);b.setTextSize(split()?12:15);b.setTextColor(TEXT);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(TILE));b.setMinHeight(dp(48));b.setOnClickListener(click);return b;
+        Button b=new Button(this);b.setAllCaps(false);b.setText(tr(label));b.setTextSize((split()?12:15)*textScale());b.setTextColor(TEXT);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(TILE));b.setMinHeight(dp(48));b.setOnClickListener(click);return b;
     }
     private void addWeighted(LinearLayout row,View view,int height){
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,height,1);
@@ -167,7 +178,7 @@ public class LauncherActivity extends Activity {
     }
     private void navigate(int next){if(page==PREVIEW)demo.clear();page=next;if(next!=DRAWER)query="";lastInteraction=SystemClock.elapsedRealtime();render();}
     private void render(){
-        light=isLight();BG=light?0xffedf3f7:0xff0b1019;PANEL=light?0xfff9fcff:0xff151e2c;TILE=light?0xffdce8ed:0xff243345;TEXT=light?0xff142538:0xffedf5f6;MUTED=light?0xff456172:0xffaac0ca;ACCENT=light?0xff08776e:0xff69e0c7;
+        turkish=LauncherStrings.turkish(prefs.getString("language","system"),Locale.getDefault());light=isLight();BG=light?0xffedf3f7:0xff0b1019;PANEL=light?0xfff9fcff:0xff151e2c;TILE=light?0xffdce8ed:0xff243345;TEXT=light?0xff142538:0xffedf5f6;MUTED=light?0xff456172:0xffaac0ca;ACCENT=light?0xff08776e:0xff69e0c7;
         getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(light?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR:0);
         readings.clear();graphics.clear();statusLine=mediaTitle=mediaSubtitle=tripSummary=nowPlayingVolume=null;albumArt=null;mediaProgress=null;mediaPlay=mediaPrevious=mediaNext=null;
@@ -233,6 +244,14 @@ public class LauncherActivity extends Activity {
         nav.addView(text("Navigation",15,TEXT,true));
         AppEntry assigned=findFavorite(0);nav.addView(text(assigned==null?"Select navigation app":assigned.label,12,MUTED,false));
         nav.addView(button("Open navigation",v->openSlot(0)));
+        LinearLayout destinations=row();
+        String[] destinationLabels={"Home destination","Work destination","Other destination"};
+        for(int i=0;i<3;i++){final int index=i;String address=prefs.getString("destination_"+i,"");
+            if(!address.isEmpty()){Button shortcut=button(destinationLabels[i],v->openDestination(index));shortcut.setContentDescription(tr(destinationLabels[i]));addWeighted(destinations,shortcut,-2);}
+        }
+        if(destinations.getChildCount()>0)nav.addView(destinations);
+        else nav.addView(button("Edit destinations",v->editDestinations()));
+        nav.addView(text("Opens a map search; no embedded route or ETA.",11,MUTED,false));
         nav.addView(button("GPS journey",v->navigate(TRIPS)));
         if(split()&&!compact){addWeighted(mediaNav,media,-2);addWeighted(mediaNav,nav,-2);}else{addFull(mediaNav,media,-2);addFull(mediaNav,nav,-2);}
         if(compact){side.addView(mediaNav);LinearLayout layout=row();layout.setGravity(Gravity.TOP);layout.addView(cockpit,new LinearLayout.LayoutParams(0,-2,3));layout.addView(side,new LinearLayout.LayoutParams(0,-2,2));body.addView(layout);}
@@ -247,7 +266,7 @@ public class LauncherActivity extends Activity {
     }
     private View gauge(VehicleState data,VehicleState.Signal signal,String title){
         LinearLayout card=column(3);card.setGravity(Gravity.CENTER);card.setBackground(shape(PANEL,12));
-        CockpitGraphic graphic=new CockpitGraphic(this,data,signal,light);graphics.add(graphic);
+        CockpitGraphic graphic=new CockpitGraphic(this,data,signal,light,turkish,carColor());graphics.add(graphic);
         card.addView(graphic,new LinearLayout.LayoutParams(-1,0,1));
         TextView label=text(title,11,MUTED,true);label.setGravity(Gravity.CENTER);card.addView(label);
         if(data==live)card.setOnClickListener(v->navigate(VEHICLE));return card;
@@ -257,16 +276,16 @@ public class LauncherActivity extends Activity {
     }
     private void chooseMetric(int i){
         VehicleState.Signal[] all=VehicleState.Signal.values();String[] labels=new String[all.length];
-        for(int j=0;j<all.length;j++)labels[j]=all[j].label;
-        new AlertDialog.Builder(this).setTitle("Dashboard card "+(i+1)).setItems(labels,(d,w)->{
+        for(int j=0;j<all.length;j++)labels[j]=tr(all[j].label);
+        new AlertDialog.Builder(this).setTitle(tr("Dashboard card")+" "+(i+1)).setItems(labels,(d,w)->{
             for(int k=0;k<4;k++)if(k!=i&&metric(k)==all[w]){toast("Already shown in another card");return;}
             prefs.edit().putString("metric_"+i,all[w].name()).apply();render();
-        }).setNegativeButton("Cancel",null).show();
+        }).setNegativeButton(tr("Cancel"),null).show();
     }
     private View vehicleMetric(VehicleState.Signal signal,VehicleState data){
         LinearLayout card=column(5);card.setBackground(shape(PANEL,9));
         TextView name=text(signal.label,11,MUTED,false);name.setMaxLines(1);card.addView(name);
-        TextView value=text(data.display(signal,SystemClock.elapsedRealtime()),split()?17:21,ACCENT,true);
+        TextView value=text(displayed(data,signal,SystemClock.elapsedRealtime()),split()?17:21,ACCENT,true);
         value.setMaxLines(1);card.addView(value);readings.put(signal,value);return card;
     }
     private void renderVehicle(LinearLayout body){
@@ -280,7 +299,7 @@ public class LauncherActivity extends Activity {
         addFull(body,text("DEMO only. Switches change this schematic, never the vehicle.",15,ACCENT,true),-2);
         body.addView(gauge(demo,null,"Simulated vehicle"),new LinearLayout.LayoutParams(-1,dp(180)));
         for(VehicleState.Signal s:new VehicleState.Signal[]{VehicleState.Signal.HEADLIGHTS,VehicleState.Signal.DOOR_FL,VehicleState.Signal.DOOR_FR,VehicleState.Signal.DOOR_RL,VehicleState.Signal.DOOR_RR,VehicleState.Signal.TRUNK,VehicleState.Signal.LEFT_INDICATOR,VehicleState.Signal.RIGHT_INDICATOR,VehicleState.Signal.BRAKE_LIGHT,VehicleState.Signal.REVERSE}){
-            Switch sw=new Switch(this);sw.setText(s.label);sw.setTextColor(TEXT);sw.setChecked(demo.active(s,SystemClock.elapsedRealtime()));sw.setOnCheckedChangeListener((v,on)->{demo.put(s,on?1:0,VehicleState.Source.DEMO,SystemClock.elapsedRealtime());for(CockpitGraphic g:graphics)g.invalidate();});body.addView(sw);
+            Switch sw=new Switch(this);sw.setText(tr(s.label));sw.setTextColor(TEXT);sw.setChecked(demo.active(s,SystemClock.elapsedRealtime()));sw.setOnCheckedChangeListener((v,on)->{demo.put(s,on?1:0,VehicleState.Source.DEMO,SystemClock.elapsedRealtime());for(CockpitGraphic g:graphics)g.invalidate();});body.addView(sw);
         }
     }
     private void renderSaver(LinearLayout body){
@@ -297,8 +316,8 @@ public class LauncherActivity extends Activity {
             TextView plus=text("+",25,ACCENT,true);plus.setGravity(Gravity.CENTER);tile.addView(plus);
         }
         TextView label=text(SLOTS[index],14,TEXT,true);label.setGravity(Gravity.CENTER);label.setMaxLines(1);tile.addView(label);
-        TextView sub=text(entry!=null?entry.label:"Choose app",11,MUTED,false);sub.setGravity(Gravity.CENTER);sub.setMaxLines(1);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(sub);
-        tile.setContentDescription(SLOTS[index]+". "+(entry==null?"Choose app":entry.label));
+        TextView sub=text(entry!=null?entry.label:"Choose app",11,MUTED,false);if(entry!=null)sub.setText(entry.label);sub.setGravity(Gravity.CENTER);sub.setMaxLines(1);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(sub);
+        tile.setContentDescription(tr(SLOTS[index])+". "+(entry==null?tr("Choose app"):entry.label));
         tile.setOnClickListener(v->{if(entry==null)chooseFavorite(index);else launch(entry);});
         tile.setOnLongClickListener(v->{chooseFavorite(index);return true;});
         return tile;
@@ -328,16 +347,16 @@ public class LauncherActivity extends Activity {
     private void chooseFavorite(int index){
         reloadApps();
         List<AppEntry> candidates=new ArrayList<>(apps);
-        String[] labels=new String[candidates.size()+1];labels[0]="Clear shortcut";
+        String[] labels=new String[candidates.size()+1];labels[0]=tr("Clear shortcut");
         for(int i=0;i<candidates.size();i++)labels[i+1]=candidates.get(i).label+" · "+candidates.get(i).component.getPackageName();
-        new AlertDialog.Builder(this).setTitle(SLOTS[index]).setItems(labels,(dialog,which)->{
+        new AlertDialog.Builder(this).setTitle(tr(SLOTS[index])).setItems(labels,(dialog,which)->{
             SharedPreferences.Editor edit=prefs.edit();
             if(which==0)edit.remove("slot_"+index);else edit.putString("slot_"+index,candidates.get(which-1).component.flattenToString());
             edit.apply();render();
-        }).setNegativeButton("Cancel",null).show();
+        }).setNegativeButton(tr("Cancel"),null).show();
     }
     private void renderDrawer(LinearLayout body){
-        EditText search=new EditText(this);search.setSingleLine(true);search.setTextColor(TEXT);search.setHintTextColor(MUTED);search.setHint("Search apps");search.setText(query);
+        EditText search=new EditText(this);search.setSingleLine(true);search.setTextColor(TEXT);search.setHintTextColor(MUTED);search.setHint(tr("Search apps"));search.setText(query);
         addFull(body,search,-2);results=column(0);addFull(body,results,-2);
         search.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
@@ -355,7 +374,7 @@ public class LauncherActivity extends Activity {
             if(found%cols==0){row=new LinearLayout(this);results.addView(row,new LinearLayout.LayoutParams(-1,-2));}
             LinearLayout tile=column(8);tile.setGravity(Gravity.CENTER);tile.setBackground(shape(PANEL,12));tile.setFocusable(true);
             ImageView icon=new ImageView(this);icon.setImageDrawable(entry.icon);tile.addView(icon,new LinearLayout.LayoutParams(dp(38),dp(38)));
-            TextView label=text(entry.label,13,TEXT,false);label.setGravity(Gravity.CENTER);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(label);
+            TextView label=text(entry.label,13,TEXT,false);label.setText(entry.label);label.setGravity(Gravity.CENTER);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(label);
             tile.setContentDescription(entry.label);tile.setOnClickListener(v->launch(entry));
             addWeighted(row,tile,dp(96));found++;
         }
@@ -363,35 +382,66 @@ public class LauncherActivity extends Activity {
         else if(found%cols!=0)for(int i=found%cols;i<cols;i++)addWeighted(row,new View(this),dp(96));
     }
     private void renderConfig(LinearLayout body){
-        addFull(body,button("Theme: "+prefs.getString("theme","Dark"),v->new AlertDialog.Builder(this).setTitle("Theme").setItems(new String[]{"Dark","Light","Auto"},(d,w)->{prefs.edit().putString("theme",new String[]{"Dark","Light","Auto"}[w]).apply();render();}).show()),-2);
-        for(int i=0;i<4;i++){final int index=i;addFull(body,button("Card "+(i+1)+" · "+metric(i).label,v->chooseMetric(index)),-2);}
-        addFull(body,button("GPS speed: "+(prefs.getBoolean("gps",false)?"On":"Off"),v->toggleGps()),-2);
+        String lang=prefs.getString("language","system");
+        addFull(body,button(tr("Language")+": "+tr("tr".equals(lang)?"Turkish":"en".equals(lang)?"English":"System"),v->{
+            String[] ids={"system","en","tr"};
+            new AlertDialog.Builder(this).setTitle(tr("Language")).setItems(new String[]{tr("System"),"English","Türkçe"},(d,w)->{prefs.edit().putString("language",ids[w]).apply();render();}).show();
+        }),-2);
+        addFull(body,button(tr("Vehicle color")+": "+tr(prefs.getString("car_color","Blue")),v->{
+            String[] ids={"Blue","Silver","Graphite"};new AlertDialog.Builder(this).setTitle(tr("Vehicle color")).setItems(new String[]{tr(ids[0]),tr(ids[1]),tr(ids[2])},(d,w)->{prefs.edit().putString("car_color",ids[w]).apply();render();}).show();
+        }),-2);
+        addFull(body,button(tr("Display scale")+": "+tr(prefs.getString("display_scale","Standard")),v->{
+            String[] ids={"Compact","Standard","Large"};new AlertDialog.Builder(this).setTitle(tr("Display scale")).setItems(new String[]{tr(ids[0]),tr(ids[1]),tr(ids[2])},(d,w)->{prefs.edit().putString("display_scale",ids[w]).apply();render();}).show();
+        }),-2);
+        addFull(body,button("Edit destinations",v->editDestinations()),-2);
+        addFull(body,button(tr("Theme")+": "+tr(prefs.getString("theme","Dark")),v->new AlertDialog.Builder(this).setTitle(tr("Theme")).setItems(new String[]{tr("Dark"),tr("Light"),tr("Auto")},(d,w)->{prefs.edit().putString("theme",new String[]{"Dark","Light","Auto"}[w]).apply();render();}).show()),-2);
+        for(int i=0;i<4;i++){final int index=i;addFull(body,button(tr("Card")+" "+(i+1)+" · "+tr(metric(i).label),v->chooseMetric(index)),-2);}
+        addFull(body,button(tr("GPS speed")+": "+tr(prefs.getBoolean("gps",false)?"On":"Off"),v->toggleGps()),-2);
         addFull(body,button("Bluetooth status permission",v->requestBluetooth()),-2);
         addFull(body,button("Media notification access (optional)",v->openSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)),-2);
         addFull(body,button("GPS journeys",v->navigate(TRIPS)),-2);
         addFull(body,button("Vehicle data / parked demo",v->navigate(VEHICLE)),-2);
         addFull(body,button("Screen saver now",v->navigate(SAVER)),-2);
-        addFull(body,button("Idle clock: "+(prefs.getBoolean("idle_saver",false)?"On":"Off"),v->{prefs.edit().putBoolean("idle_saver",!prefs.getBoolean("idle_saver",false)).apply();render();}),-2);
+        addFull(body,button(tr("Idle clock")+": "+tr(prefs.getBoolean("idle_saver",false)?"On":"Off"),v->{prefs.edit().putBoolean("idle_saver",!prefs.getBoolean("idle_saver",false)).apply();render();}),-2);
         addFull(body,button("Add / replace Android widget",v->pickWidget()),-2);
         addFull(body,button("Remove Android widget",v->{int id=prefs.getInt("widget_id",-1);if(id>=0)widgetHost.deleteAppWidgetId(id);prefs.edit().remove("widget_id").apply();render();}),-2);
         for(int i=0;i<SLOTS.length;i++){
             final int index=i;AppEntry a=findFavorite(i);
-            addFull(body,button(SLOTS[i]+" · "+(a==null?"Choose app":a.label),v->chooseFavorite(index)),-2);
+            addFull(body,button(tr(SLOTS[i])+" · "+(a==null?tr("Choose app"):a.label),v->chooseFavorite(index)),-2);
         }
         addFull(body,button("Default home app",v->openSettings(Settings.ACTION_HOME_SETTINGS)),-2);
         addFull(body,button("Android settings",v->openSettings(Settings.ACTION_SETTINGS)),-2);
         TextView hint=text("Choose or restore the factory home app in Android settings. Test only while parked.",14,MUTED,false);addFull(body,hint,-2);
     }
+    private void editDestinations(){
+        String[] names={"Home destination","Work destination","Other destination"};
+        String[] labels=new String[3];for(int i=0;i<3;i++)labels[i]=tr(names[i])+" · "+(prefs.getString("destination_"+i,"").isEmpty()?tr("No destination saved"):prefs.getString("destination_"+i,""));
+        new AlertDialog.Builder(this).setTitle(tr("Saved destinations")).setItems(labels,(d,w)->{
+            EditText input=new EditText(this);input.setSingleLine(true);input.setHint(tr("Destination"));input.setText(prefs.getString("destination_"+w,""));
+            new AlertDialog.Builder(this).setTitle(tr(names[w])).setMessage(tr("Enter an address or place, or leave blank to remove.")).setView(input)
+                .setNegativeButton(tr("Cancel"),null).setPositiveButton(tr("Save"),(dialog,which)->{
+                    String value=input.getText().toString().trim();if(value.length()>160){toast("Destination too long");return;}
+                    prefs.edit().putString("destination_"+w,value).apply();render();
+                }).show();
+        }).setNegativeButton(tr("Cancel"),null).show();
+    }
+    private void openDestination(int index){
+        String value=prefs.getString("destination_"+index,"").trim();if(value.isEmpty()){editDestinations();return;}
+        Intent search=new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("geo:0,0?q="+android.net.Uri.encode(value)));
+        AppEntry chosen=findFavorite(0);
+        if(chosen!=null){try{startActivity(new Intent(search).setPackage(chosen.component.getPackageName()));return;}catch(ActivityNotFoundException|SecurityException ignored){}}
+        try{startActivity(Intent.createChooser(search,tr("Navigation")));}catch(ActivityNotFoundException|SecurityException e){toast("No compatible maps app");}
+    }
     private void openSlot(int i){AppEntry e=findFavorite(i);if(e==null)chooseFavorite(i);else launch(e);}
     private void refreshLive(){
         long now=SystemClock.elapsedRealtime();VehicleState data=page==PREVIEW?demo:live;
         for(java.util.Map.Entry<VehicleState.Signal,TextView> e:readings.entrySet()){
-            VehicleState.Signal signal=e.getKey();e.getValue().setText(data.display(signal,now));
-            e.getValue().setContentDescription(signal.label+" "+data.display(signal,now)+" "+data.source(signal,now));
+            VehicleState.Signal signal=e.getKey();e.getValue().setText(displayed(data,signal,now));
+            e.getValue().setContentDescription(tr(signal.label)+" "+displayed(data,signal,now)+" "+tr(data.source(signal,now)));
         }
         for(CockpitGraphic graphic:graphics)graphic.invalidate();
-        if(statusLine!=null){statusLine.setText("CAN offline  •  "+(live.read(VehicleState.Signal.SPEED,now)!=null?"GPS speed":"GPS speed unavailable")+"  •  "+connectionStatus());}
-        if(tripSummary!=null)tripSummary.setText(trip==null?"Not recording":formatTrip(trip));
+        if(statusLine!=null){statusLine.setText(tr("CAN offline")+"  •  "+tr(live.read(VehicleState.Signal.SPEED,now)!=null?"GPS speed":"GPS speed unavailable")+"  •  "+connectionStatus());}
+        if(tripSummary!=null)tripSummary.setText(trip==null?tr("Not recording"):formatTrip(trip));
         if(mediaTitle!=null)refreshMedia();
     }
     @SuppressLint("MissingPermission")
@@ -404,7 +454,7 @@ public class LauncherActivity extends Activity {
             BluetoothManager bm=(BluetoothManager)getSystemService(BLUETOOTH_SERVICE);BluetoothAdapter adapter=bm==null?null:bm.getAdapter();if(adapter!=null)bluetooth=adapter.isEnabled()?"BT on":"BT off";}
         }catch(RuntimeException ignored){}
         try{LocationManager lm=(LocationManager)getSystemService(LOCATION_SERVICE);if(lm!=null)gps=lm.isProviderEnabled(LocationManager.GPS_PROVIDER)?"GPS on":"GPS off";}catch(RuntimeException ignored){}
-        return network+"  •  "+bluetooth+"  •  "+gps;
+        return tr(network)+"  •  "+tr(bluetooth)+"  •  "+tr(gps);
     }
     private void requestBluetooth(){
         if(Build.VERSION.SDK_INT>=31&&checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED)
@@ -413,7 +463,7 @@ public class LauncherActivity extends Activity {
     }
     private boolean gpsGranted(){return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED;}
     private void toggleGps(){
-        if(prefs.getBoolean("gps",false)){prefs.edit().putBoolean("gps",false).apply();if(trip==null)stopGps();live.clear();render();}
+        if(prefs.getBoolean("gps",false)){prefs.edit().putBoolean("gps",false).apply();if(trip==null)stopGps();live.clear(VehicleState.Source.GPS);render();}
         else if(!gpsGranted()){requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},LOCATION_PERMISSION);}
         else{prefs.edit().putBoolean("gps",true).apply();startGps();render();}
     }
@@ -441,35 +491,62 @@ public class LauncherActivity extends Activity {
         if(prefs.getBoolean("gps",false))live.put(VehicleState.Signal.SPEED,location.getSpeed()*3.6,VehicleState.Source.GPS,t);
         if(trip!=null)trip.add(location.getLatitude(),location.getLongitude(),location.getAccuracy(),location.getSpeed(),t);
     }
-    private String formatTrip(TripAccumulator t){
-        return String.format(Locale.getDefault(),"%.2f km  •  %d min  •  avg %.0f / max %.0f km/h  •  %d fixes",t.km(),t.durationMs()/60000,t.average(),t.max(),t.fixes());
+    private String formatTrip(TripAccumulator t){return tripText(t.km(),t.durationMs(),t.average(),t.max(),t.fixes());}
+    private String tripText(double distance,long duration,double avg,double max,int fixes){
+        return String.format(uiLocale(),"%.2f km  •  %d %s  •  %s %.0f / %s %.0f km/h  •  %d %s",distance,duration/60000,tr("min"),tr("avg"),avg,tr("max"),max,fixes,tr("fixes"));
+    }
+    private TripSummary structured(JSONObject o){
+        try{if(o.optInt("schema")!=2)return null;
+            return new TripSummary(o.getLong("start"),o.getLong("duration_ms"),o.getDouble("distance_km"),o.getDouble("max_kmh"),o.getInt("fixes"));
+        }catch(Exception e){return null;}
+    }
+    private void exportTrips(){
+        if(trip!=null){toast("Stop and save");return;}
+        boolean any=false;JSONArray history=history();for(int i=0;i<history.length();i++){JSONObject o=history.optJSONObject(i);if(o!=null&&structured(o)!=null){any=true;break;}}
+        if(!any){toast("No structured journeys yet");return;}
+        Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/csv").putExtra(Intent.EXTRA_TITLE,"Vehicortex-GPS-journeys.csv");
+        try{startActivityForResult(intent,TRIP_EXPORT);}catch(RuntimeException e){toast("Export unavailable");}
+    }
+    private void writeTrips(android.net.Uri uri){
+        StringBuilder csv=new StringBuilder(TripSummary.HEADER);JSONArray records=history();
+        for(int i=0;i<records.length();i++){JSONObject o=records.optJSONObject(i);TripSummary t=o==null?null:structured(o);if(t!=null)csv.append(t.csv()).append('\n');}
+        String payload=csv.toString();new Thread(()->{
+            try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"w")){if(out==null)throw new java.io.IOException("No stream");out.write(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+            catch(Exception e){runOnUiThread(()->toast("Export failed"));return;}
+            runOnUiThread(()->toast("Export saved"));
+        },"journey-export").start();
     }
     private void renderTrips(LinearLayout body){
         addFull(body,text("GPS estimates only. Recording is manual, while Launcher is visible; opening another app stops and saves the trip. No coordinates are stored.",13,MUTED,false),-2);
-        tripSummary=text(trip==null?"Not recording":formatTrip(trip),18,ACCENT,true);addFull(body,tripSummary,-2);
+        tripSummary=text(trip==null?tr("Not recording"):formatTrip(trip),18,ACCENT,true);addFull(body,tripSummary,-2);
         addFull(body,button(trip==null?"Start GPS journey":"Stop and save",v->{
             if(trip!=null){finishTrip();if(!prefs.getBoolean("gps",false))stopGps();render();return;}
             if(!gpsGranted()){toast("Allow precise location to record a journey");requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},LOCATION_PERMISSION);return;}
             trip=new TripAccumulator();tripStarted=System.currentTimeMillis();startGps();render();
         }),-2);
-        JSONArray hist=history();for(int i=hist.length()-1;i>=0;i--){JSONObject o=hist.optJSONObject(i);if(o==null)continue;
-            String date=java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(o.optLong("start")));
-            addFull(body,text(date+" • "+o.optString("summary"),14,TEXT,false),-2);}
-        addFull(body,button("Clear history",v->new AlertDialog.Builder(this).setMessage("Delete local journey summaries?").setPositiveButton("Delete",(d,w)->{prefs.edit().remove("journeys").apply();render();}).setNegativeButton("Cancel",null).show()),-2);
+        JSONArray hist=history();double total=0,top=0;long elapsed=0;int count=0;
+        for(int i=0;i<hist.length();i++){JSONObject o=hist.optJSONObject(i);TripSummary t=o==null?null:structured(o);if(t!=null){total+=t.km;elapsed+=t.duration;top=Math.max(top,t.max);count++;}}
+        addFull(body,text(tr("Trip statistics")+" · "+(count==0?tr("No structured journeys yet"):String.format(uiLocale(),"%d · %.2f km · %d %s · %s %.0f km/h",count,total,elapsed/60000,tr("min"),tr("max"),top)),16,ACCENT,true),-2);
+        addFull(body,button("Export summary CSV",v->exportTrips()),-2);
+        for(int i=hist.length()-1;i>=0;i--){JSONObject o=hist.optJSONObject(i);if(o==null)continue;
+            String date=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,java.text.DateFormat.SHORT,uiLocale()).format(new java.util.Date(o.optLong("start")));
+            TripSummary t=structured(o);String summary=t==null?tr("Legacy summary")+": "+o.optString("summary"):tripText(t.km,t.duration,t.average(),t.max,t.fixes);
+            addFull(body,text(date+" • "+summary,14,TEXT,false),-2);}
+        addFull(body,button("Clear history",v->new AlertDialog.Builder(this).setMessage(tr("Delete local journey summaries?")).setPositiveButton(tr("Delete"),(d,w)->{prefs.edit().remove("journeys").apply();render();}).setNegativeButton(tr("Cancel"),null).show()),-2);
     }
     private JSONArray history(){try{return new JSONArray(prefs.getString("journeys","[]"));}catch(Exception e){return new JSONArray();}}
     private void finishTrip(){
         if(trip==null)return;TripAccumulator done=trip;trip=null;if(done.fixes()<2)return;
         try{JSONArray old=history(),out=new JSONArray();for(int i=Math.max(0,old.length()-49);i<old.length();i++)out.put(old.get(i));
-            JSONObject record=new JSONObject();record.put("start",tripStarted);record.put("summary",formatTrip(done));out.put(record);prefs.edit().putString("journeys",out.toString()).apply();}catch(Exception ignored){}
+            JSONObject record=new JSONObject();TripSummary summary=new TripSummary(tripStarted,done.durationMs(),done.km(),done.max(),done.fixes());record.put("schema",2);record.put("start",summary.start);record.put("duration_ms",summary.duration);record.put("distance_km",summary.km);record.put("max_kmh",summary.max);record.put("fixes",summary.fixes);out.put(record);prefs.edit().putString("journeys",out.toString()).apply();}catch(Exception ignored){}
     }
     private LinearLayout renderMedia(){
         LinearLayout card=column(5);card.setBackground(shape(PANEL,12));
-        LinearLayout header=row();albumArt=new ImageView(this);albumArt.setContentDescription("Album art");albumArt.setScaleType(ImageView.ScaleType.CENTER_CROP);header.addView(albumArt,new LinearLayout.LayoutParams(dp(38),dp(38)));
+        LinearLayout header=row();albumArt=new ImageView(this);albumArt.setContentDescription(tr("Album art"));albumArt.setScaleType(ImageView.ScaleType.CENTER_CROP);header.addView(albumArt,new LinearLayout.LayoutParams(dp(38),dp(38)));
         LinearLayout details=column(2);mediaTitle=text("Media",14,TEXT,true);mediaTitle.setMaxLines(1);details.addView(mediaTitle);
         mediaSubtitle=text("No active source",11,MUTED,false);mediaSubtitle.setMaxLines(1);details.addView(mediaSubtitle);header.addView(details,new LinearLayout.LayoutParams(0,-2,1));card.addView(header);
         mediaProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);mediaProgress.setMax(1000);card.addView(mediaProgress,new LinearLayout.LayoutParams(-1,dp(4)));
-        LinearLayout controls=row();mediaPrevious=button("⏮",v->mediaAction(0));mediaPrevious.setContentDescription("Previous");mediaPlay=button("▶",v->mediaAction(1));mediaPlay.setContentDescription("Play or pause");mediaNext=button("⏭",v->mediaAction(2));mediaNext.setContentDescription("Next");
+        LinearLayout controls=row();mediaPrevious=button("⏮",v->mediaAction(0));mediaPrevious.setContentDescription(tr("Previous"));mediaPlay=button("▶",v->mediaAction(1));mediaPlay.setContentDescription(tr("Play or pause"));mediaNext=button("⏭",v->mediaAction(2));mediaNext.setContentDescription(tr("Next"));
         addWeighted(controls,mediaPrevious,-2);addWeighted(controls,mediaPlay,-2);addWeighted(controls,mediaNext,-2);card.addView(controls);
         LinearLayout volume=row();addWeighted(volume,button("−",v->adjustVolume(-1)),-2);nowPlayingVolume=text("Volume —",12,TEXT,true);volume.addView(nowPlayingVolume);addWeighted(volume,button("+",v->adjustVolume(1)),-2);card.addView(volume);
         card.addView(button("Open music",v->openSlot(1)));return card;
@@ -485,10 +562,10 @@ public class LauncherActivity extends Activity {
             MediaMetadata m=controller.getMetadata();title=controller.getPackageName();
             if(m!=null){duration=m.getLong(MediaMetadata.METADATA_KEY_DURATION);String t=m.getString(MediaMetadata.METADATA_KEY_TITLE);if(t!=null&&!t.isEmpty())title=t;String a=m.getString(MediaMetadata.METADATA_KEY_ARTIST);sub=a==null?controller.getPackageName():a;art=m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);if(art==null)art=m.getBitmap(MediaMetadata.METADATA_KEY_ART);}
         }catch(RuntimeException ignored){}}
-        mediaTitle.setText(title);mediaSubtitle.setText(sub);albumArt.setImageBitmap(art);mediaProgress.setVisibility(duration>0?View.VISIBLE:View.GONE);if(duration>0)mediaProgress.setProgress((int)Math.min(1000,1000.0*position/duration));
+        mediaTitle.setText(controller==null?tr(title):title);mediaSubtitle.setText(controller==null?tr(sub):sub);albumArt.setImageBitmap(art);mediaProgress.setVisibility(duration>0?View.VISIBLE:View.GONE);if(duration>0)mediaProgress.setProgress((int)Math.min(1000,1000.0*position/duration));
         mediaPlay.setText(playing?"Ⅱ":"▶");mediaPrevious.setEnabled((actions&PlaybackState.ACTION_SKIP_TO_PREVIOUS)!=0);mediaNext.setEnabled((actions&PlaybackState.ACTION_SKIP_TO_NEXT)!=0);
         mediaPlay.setEnabled((actions&(PlaybackState.ACTION_PLAY_PAUSE|(playing?PlaybackState.ACTION_PAUSE:PlaybackState.ACTION_PLAY)))!=0);
-        try{AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);nowPlayingVolume.setText("Volume "+audio.getStreamVolume(AudioManager.STREAM_MUSIC)+"/"+audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC));}catch(RuntimeException ignored){}
+        try{AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);nowPlayingVolume.setText(tr("Volume")+" "+audio.getStreamVolume(AudioManager.STREAM_MUSIC)+"/"+audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC));}catch(RuntimeException ignored){}
     }
     private void mediaAction(int action){
         if(controller==null)return;try{PlaybackState s=controller.getPlaybackState();if(s==null)return;long a=s.getActions();boolean playing=s.getState()==PlaybackState.STATE_PLAYING;
@@ -510,6 +587,7 @@ public class LauncherActivity extends Activity {
     private void saveWidget(){int previous=prefs.getInt("widget_id",-1);if(previous>=0&&previous!=pendingWidget)widgetHost.deleteAppWidgetId(previous);prefs.edit().putInt("widget_id",pendingWidget).apply();pendingWidget=-1;render();}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==TRIP_EXPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null)writeTrips(data.getData());return;}
         if(request!=WIDGET_PICK&&request!=WIDGET_CONFIG)return;
         if(result!=RESULT_OK||pendingWidget<0){discardPending();return;}
         try{AppWidgetProviderInfo info=AppWidgetManager.getInstance(this).getAppWidgetInfo(pendingWidget);
@@ -531,5 +609,5 @@ public class LauncherActivity extends Activity {
         try{startActivity(new Intent(action));}
         catch(ActivityNotFoundException|SecurityException e){toast("Settings screen unavailable");}
     }
-    private void toast(String message){Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
+    private void toast(String message){Toast.makeText(this,tr(message),Toast.LENGTH_LONG).show();}
 }

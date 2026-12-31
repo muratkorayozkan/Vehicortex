@@ -1,4 +1,5 @@
 package com.vehicortex.inspector;
+import com.vehicortex.vehicle.VehicleState;
 
 import java.io.StringReader;
 import java.util.Random;
@@ -235,6 +236,27 @@ public final class OfflineCoreTest {
         expect(badResidual,"reject lens with unacceptable residual");
         boolean tooLongProfile=false;try{VisionProfile.read(new StringReader("x".repeat(VisionProfile.MAX_CHARS+1)));}catch(java.io.IOException ex){tooLongProfile=true;}
         expect(tooLongProfile,"bounded portable profile input");
+        VehicleState platform=new VehicleState();
+        expect(!platform.put(VehicleState.Signal.SPEED,10,VehicleState.Source.DEMO,100),"platform isolates demo");
+        expect(platform.put(VehicleState.Signal.SPEED,20,VehicleState.Source.GPS,100),"GPS input");
+        expect(platform.put(VehicleState.Signal.SPEED,22,VehicleState.Source.CAN,110),"CAN input");
+        expect(platform.read(VehicleState.Signal.SPEED,120).source==VehicleState.Source.CAN,"source priority");
+        expect(platform.read(VehicleState.Signal.SPEED,5111)==null,"all stale");
+        float[] groundQuad={0,0,200,0,200,200,0,200};
+        ArrayList<GroundCheck.Point> refs=new ArrayList<>();
+        refs.add(new GroundCheck.Point(50,50,0.5,0.5));refs.add(new GroundCheck.Point(150,50,1.5,0.5));refs.add(new GroundCheck.Point(100,150,1.0,1.5));
+        GroundCheck.Result exact=GroundCheck.evaluate(groundQuad,2,2,refs);
+        expect(exact.count==3&&exact.max<1e-6,"held-out exact measured points");
+        refs.set(2,new GroundCheck.Point(100,150,1.0,1.6));
+        GroundCheck.Result error=GroundCheck.evaluate(groundQuad,2,2,refs);
+        expect(Math.abs(error.max-.1)<1e-6&&Math.abs(error.rms-.1/Math.sqrt(3))<1e-6,"held-out metric residual");
+        expect(error.report.contains("100.0 mm"),"metric report in mm");
+        for(GroundCheck.Point bad:new GroundCheck.Point[]{new GroundCheck.Point(0,0,0.1,0.1),new GroundCheck.Point(250,100,1,1),new GroundCheck.Point(50,50,0.4,0.4),new GroundCheck.Point(20,20,Double.NaN,0.2)}){
+            boolean rejected=false;try{GroundCheck.validate(groundQuad,2,2,bad,refs);}catch(IllegalArgumentException ex){rejected=true;}
+            expect(rejected,"invalid checkpoint rejected");
+        }
+        boolean tooFew=false;try{GroundCheck.evaluate(groundQuad,2,2,refs.subList(0,2));}catch(IllegalArgumentException ex){tooFew=true;}
+        expect(tooFew,"minimum holdout samples");
         VisionBenchmark.Result bench=VisionBenchmark.run();
         System.out.println(bench.report);
         expect(bench.frames.size()==5,"synthetic ordered sequence placed all five frames");

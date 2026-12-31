@@ -74,9 +74,16 @@ Vehicortex/
   docs/        Architecture, roadmap, validation and release notes
 ```
 
-Inspector depends on core and vision. Launcher currently owns a separate in-memory vehicle model. There is no runtime service or inter-application IPC yet. Both APKs keep separate package IDs, versions, build workflows and releases. The repository remains a monorepo; application separation is by module, not Git branch.
+Inspector depends on core and vision; Launcher depends on core. Both use the pure Java vehicle-state API in separate in-memory instances. There is no runtime service or inter-application IPC yet. Both APKs keep separate package IDs, versions, build workflows and releases. The repository remains a monorepo; application separation is by module, not Git branch.
 
 [Platform architecture](docs/architecture.md)
+
+## Latest development source
+
+- Inspector **v0.9.0-dev**: independent measured ground-reference error checks and a privacy-reduced technical JSON summary; shared demo-state readouts.
+- Launcher **v0.3.0-dev**: Turkish/English UI, display scale, vehicle colors, improved per-signal schematic, locally saved map-search destinations, structured GPS summaries and CSV export; shared source-aware vehicle-state API.
+
+New source is subject to CI and device validation; see the release notes and validation checklist.
 
 ## Development status
 

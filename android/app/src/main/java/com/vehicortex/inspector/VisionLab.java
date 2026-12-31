@@ -24,6 +24,10 @@ public class VisionLab extends Activity {
     private int corners;
     private boolean showHistory,showCoverage,busy,synthetic;
     private HistoryCoverage.Result coverage;
+    private boolean checkMode;
+    private float[] checkQuad;
+    private double checkWidth,checkDepth;
+    private final ArrayList<GroundCheck.Point> checkpoints=new ArrayList<>();
     private String lastReport,pendingText;
     private TextView message,legend;
     private PhotoView source;
@@ -62,6 +66,8 @@ public class VisionLab extends Activity {
         LinearLayout inspection=new LinearLayout(this);controlsPanel.addView(inspection);
         coverageButton=button(inspection,"Coverage mask",v->{showHistory=true;showCoverage=!showCoverage;refresh();});
         button(inspection,"Demo sequence",v->demoSequence());
+        LinearLayout checkRow=new LinearLayout(this);controlsPanel.addView(checkRow);
+        button(checkRow,"Ground check",v->startGroundCheck());button(checkRow,"Check result",v->finishGroundCheck());
         reportButton=button(inspection,"Vision report",v->reportFiles());
         LinearLayout png=new LinearLayout(this);controlsPanel.addView(png);
         save=button(png,"Save warp PNG",v->chooseImageExport(false));
@@ -104,6 +110,7 @@ public class VisionLab extends Activity {
         try{startActivityForResult(i,1);}catch(Exception e){message.setText("Image picker unavailable");}
     }
     private void pickSequence(){
+        checkMode=false;checkpoints.clear();checkQuad=null;
         if(synthetic||photo==null||corners!=4||!VisionMath.clockwiseConvex(points)){
             message.setText("Select a valid ground rectangle first. Sequence photos must have the same camera/crop.");return;
         }
@@ -121,7 +128,7 @@ public class VisionLab extends Activity {
         legend.setText(showHistory&&mask!=null?String.format(Locale.US,"%s • %d tiles\nFootprint %.0f%% • unknown %.0f%%",showCoverage?"MASK: teal latest, amber old":"HISTORY: dimmer=older",tiles.size(),mask.percent(mask.latest+mask.older),mask.percent(mask.unknown)):"Current offline warp"+size);
         source.invalidate();map.invalidate();
     }
-    private void invalidateWarp(){bev=null;spec=null;activeGround=null;showHistory=false;}
+    private void invalidateWarp(){bev=null;spec=null;activeGround=null;showHistory=false;checkMode=false;checkpoints.clear();checkQuad=null;}
     private HistoryCoverage.Result historyCoverage(){
         if(tiles.isEmpty())return null;
         if(coverage==null){ArrayList<HistoryCoverage.Footprint> list=new ArrayList<>();for(Tile t:tiles)list.add(new HistoryCoverage.Footprint(t.image.getWidth(),t.image.getHeight(),t.pose));coverage=HistoryCoverage.measure(list);}
@@ -136,6 +143,7 @@ public class VisionLab extends Activity {
         p.corners(photo.getWidth(),photo.getHeight());return p;
     }
     private void warp(){
+        checkMode=false;checkpoints.clear();checkQuad=null;
         if(photo==null||corners!=4){message.setText("Select all four corners clockwise.");return;}
         try{
             VisionProfile.Ground ground=selectedGround();GroundPlane.Size target=ground.size();Bitmap input=photo;float[] quad=ground.corners(input.getWidth(),input.getHeight());boolean demo=synthetic;
@@ -150,6 +158,33 @@ public class VisionLab extends Activity {
                 });
             });
         }catch(IllegalArgumentException e){message.setText("Use both dimensions 0, or measured width/depth from 1–6 m.");}
+    }
+    private void startGroundCheck(){
+        if(synthetic||photo==null||corners!=4){message.setText("Open a real upright measured photo, select four corners and enter rectangle dimensions.");return;}
+        try{VisionProfile.Ground ground=selectedGround();if(!ground.size().measured)throw new IllegalArgumentException("Measured ground required");
+            checkQuad=ground.corners(photo.getWidth(),photo.getHeight());checkWidth=ground.width;checkDepth=ground.depth;checkpoints.clear();checkMode=true;
+            message.setText("GROUND CHECK • tap 3–12 independent interior points; enter measured metres from top-left (right/down).");refresh();
+        }catch(IllegalArgumentException e){message.setText("Select a valid measured rectangle (1–6 m per side).");}
+    }
+    private void enterGroundPoint(float px,float py){
+        if(!checkMode||checkpoints.size()>=GroundCheck.MAX_POINTS)return;
+        LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);fields.setPadding(dp(16),0,dp(16),0);
+        EditText x=new EditText(this),y=new EditText(this);x.setHint("Reference X (metres from left)");y.setHint("Reference Y (metres from top)");
+        x.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);y.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        fields.addView(x);fields.addView(y);
+        new AlertDialog.Builder(this).setTitle("Independent measured point "+(checkpoints.size()+1)).setMessage("Enter physical coordinates measured separately, not estimated from the image. Use a decimal point.").setView(fields)
+            .setNegativeButton("Cancel",null).setPositiveButton("Add",(d,w)->{
+                try{GroundCheck.Point point=new GroundCheck.Point(px,py,Double.parseDouble(x.getText().toString()),Double.parseDouble(y.getText().toString()));
+                    GroundCheck.validate(checkQuad,checkWidth,checkDepth,point,checkpoints);checkpoints.add(point);message.setText("GROUND CHECK • "+checkpoints.size()+"/12 independent points; tap more or Check result.");source.invalidate();
+                }catch(Exception e){message.setText("Invalid or duplicate reference; choose an interior point and measured coordinates.");}
+            }).show();
+    }
+    private void finishGroundCheck(){
+        if(!checkMode){message.setText("Start Ground check on a measured real photo.");return;}
+        try{VisionProfile.Ground current=selectedGround();if(Math.abs(current.width-checkWidth)>1e-8||Math.abs(current.depth-checkDepth)>1e-8)throw new IllegalArgumentException("Dimensions changed");
+            GroundCheck.Result result=GroundCheck.evaluate(checkQuad,checkWidth,checkDepth,checkpoints);checkMode=false;lastReport=result.report;
+            message.setText(String.format(Locale.US,"OFFLINE %d reference points • RMS %.1f mm • max %.1f mm • report available",result.count,result.rms*1000,result.max*1000));refresh();
+        }catch(IllegalArgumentException e){message.setText("Need 3–12 distinct valid interior references and unchanged geometry. Restart if dimensions changed.");}
     }
     private static Bitmap warpBitmap(Bitmap source,float[] corners,GroundPlane.Size target){
         float[] dst={0,0,target.width,0,target.width,target.height,0,target.height};
@@ -290,6 +325,7 @@ public class VisionLab extends Activity {
         Bitmap big=Bitmap.createScaledBitmap(small,384,384,false);if(big!=small)small.recycle();return big;
     }
     private void demo(){
+        checkMode=false;checkpoints.clear();checkQuad=null;
         int[] ref=RigidMotion.texture(96,96);Bitmap before=demoBitmap(ref);
         Bitmap after=demoBitmap(RigidMotion.syntheticView(ref,96,96,new RigidMotion.Pose(6,-4,6)));
         tiles.clear();coverage=null;tiles.add(new Tile(before,new RigidMotion.Pose(0,0,0),false,null));photo=after;bev=after;corners=0;spec=GroundPlane.output(0,0);synthetic=true;activeGround=null;lastReport=null;
@@ -297,6 +333,7 @@ public class VisionLab extends Activity {
         message.setText("SYNTHETIC reference pair • expected pose +24 px, −16 px, +6°. Press Match pose.");refresh();
     }
     private void demoSequence(){
+        checkMode=false;checkpoints.clear();checkQuad=null;
         setBusy(true,"Running five-frame synthetic motion benchmark…");worker.execute(()->{
             VisionBenchmark.Result result;ArrayList<Tile> frames=new ArrayList<>();
             try{result=VisionBenchmark.run();for(VisionBenchmark.Frame f:result.frames)frames.add(new Tile(grayBitmap(f.fine,VisionBenchmark.FINE),f.estimated,false,null));}
@@ -421,8 +458,12 @@ public class VisionLab extends Activity {
                 if(i>0)c.drawLine(rect.left+points[2*i-2]*scale,rect.top+points[2*i-1]*scale,a,b,p);
                 if(i==3)c.drawLine(a,b,rect.left+points[0]*scale,rect.top+points[1]*scale,p);
             }
+            p.setColor(0xffffbf64);for(int i=0;i<checkpoints.size();i++){GroundCheck.Point point=checkpoints.get(i);float a=rect.left+(float)point.px*scale,b=rect.top+(float)point.py*scale;c.drawCircle(a,b,dp(4),p);c.drawText("V"+(i+1),a+8,b-8,p);}
         }
         @Override public boolean onTouchEvent(MotionEvent e){
+            if(e.getAction()==MotionEvent.ACTION_UP&&!busy&&photo!=null&&checkMode&&rect.contains(e.getX(),e.getY())){
+                enterGroundPoint((e.getX()-rect.left)*photo.getWidth()/rect.width(),(e.getY()-rect.top)*photo.getHeight()/rect.height());performClick();return true;
+            }
             if(e.getAction()==MotionEvent.ACTION_UP&&!busy&&photo!=null&&corners<4&&rect.contains(e.getX(),e.getY())){
                 points[2*corners]=(e.getX()-rect.left)*photo.getWidth()/rect.width();points[2*corners+1]=(e.getY()-rect.top)*photo.getHeight()/rect.height();
                 corners++;invalidateWarp();message.setText("Selected "+corners+"/4 • TL → TR → BR → BL");refresh();performClick();

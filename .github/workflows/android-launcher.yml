@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'android/launcher/**'
+      - 'android/core/**'
       - 'android/settings.gradle'
       - 'android/build.gradle'
       - '.github/workflows/android-launcher.yml'
@@ -38,7 +39,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             publish=true
           elif [[ -n "$BEFORE_SHA" && ! "$BEFORE_SHA" =~ ^0+$ ]]; then
-            if git diff --quiet "$BEFORE_SHA" "$GITHUB_SHA" -- android/launcher/ ':(exclude)android/launcher/README.md'; then
+            if git diff --quiet "$BEFORE_SHA" "$GITHUB_SHA" -- android/launcher/ android/core/ ':(exclude)android/launcher/README.md'; then
               echo "No Launcher source changes; verification only."
             else
               diff_status=$?
@@ -63,7 +64,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build/policy-tests
-          javac --release 17 -d build/policy-tests src/main/java/com/vehicortex/launcher/{LauncherPolicy,VehicleState,TripAccumulator}.java tests/LauncherPolicyTest.java
+          javac --release 17 -d build/policy-tests ../core/src/main/java/com/vehicortex/vehicle/VehicleState.java src/main/java/com/vehicortex/launcher/{LauncherPolicy,TripAccumulator,TripSummary,LauncherStrings}.java tests/LauncherPolicyTest.java
           java -cp build/policy-tests com.vehicortex.launcher.LauncherPolicyTest | tee "$RUNNER_TEMP/launcher-tests.txt"
       - name: Build and lint
         working-directory: android
