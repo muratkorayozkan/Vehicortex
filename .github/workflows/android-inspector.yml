@@ -1,11 +1,6 @@
 name: Android Inspector
 on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'android/**'
-      - '.github/workflows/android-inspector.yml'
+  workflow_call:
 permissions:
   contents: write
 jobs:
@@ -90,10 +85,10 @@ jobs:
             cat "$RELEASE_NOTES"
             printf '\n\n## Automated build verification\n\n'
             grep -E '^PASS: [0-9]+ offline core checks$' "$RUNNER_TEMP/vehicortex-offline-tests.txt"
-            printf '\n- Android debug build and lint passed.\n- Debug APK for parked testing only.\n'
+            printf '\n- Android debug build and lint passed.\n- Android 10 and 12 landscape UI regression matrix passed (1024 × 600).\n- Debug APK for parked testing only.\n'
           } > "$RUNNER_TEMP/vehicortex-release-notes.md"
       - name: Publish development prerelease
-        if: steps.release.outputs.publish == 'true'
+        if: steps.release.outputs.publish == 'true' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

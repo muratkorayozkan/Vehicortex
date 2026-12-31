@@ -1,12 +1,21 @@
 name: Android emulator smoke
 on:
   workflow_dispatch:
+    inputs:
+      release_target:
+        description: 'Publish a development APK only after all checks pass'
+        required: true
+        type: choice
+        default: none
+        options: [none, inspector, launcher, both]
   push:
     branches: [main]
     paths:
       - 'android/**'
       - '.github/workflows/android-emulator-smoke.yml'
       - '.github/tests/android_ui_smoke.py'
+      - '.github/workflows/android-inspector.yml'
+      - '.github/workflows/android-launcher.yml'
 permissions:
   contents: read
 jobs:
@@ -109,3 +118,18 @@ jobs:
       - name: Emulator log on failure
         if: failure()
         run: tail -150 "$RUNNER_TEMP/emulator.log" || true
+
+  # Both release jobs depend on the complete API matrix for this exact commit.
+  # A failed, skipped or cancelled emulator job cannot create a release.
+  inspector:
+    needs: landscape-smoke
+    if: ${{ needs.landscape-smoke.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.release_target == 'inspector' || inputs.release_target == 'both') }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/android-inspector.yml
+  launcher:
+    needs: landscape-smoke
+    if: ${{ needs.landscape-smoke.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.release_target == 'launcher' || inputs.release_target == 'both') }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/android-launcher.yml

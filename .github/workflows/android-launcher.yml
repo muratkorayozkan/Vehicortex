@@ -1,14 +1,6 @@
 name: Android Launcher
 on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'android/launcher/**'
-      - 'android/core/**'
-      - 'android/settings.gradle'
-      - 'android/build.gradle'
-      - '.github/workflows/android-launcher.yml'
+  workflow_call:
 permissions:
   contents: write
 jobs:
@@ -88,10 +80,10 @@ jobs:
             cat "$RELEASE_NOTES"
             printf '\n\n## Automated build verification\n\n'
             grep -E '^PASS: [0-9]+ launcher policy checks$' "$RUNNER_TEMP/launcher-tests.txt"
-            printf '\n- Android debug build and lint passed.\n- Parked testing only; OEM HOME selection and rollback not yet verified.\n'
+            printf '\n- Android debug build and lint passed.\n- Android 10 and 12 landscape UI regression matrix passed (1024 × 600).\n- Parked testing only; OEM HOME selection and rollback not yet verified.\n'
           } > "$RUNNER_TEMP/launcher-release-notes.md"
       - name: Publish development prerelease
-        if: steps.release.outputs.publish == 'true'
+        if: steps.release.outputs.publish == 'true' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

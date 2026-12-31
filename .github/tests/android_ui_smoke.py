@@ -36,8 +36,18 @@ def dump():
     for _ in range(3):
         try:
             shell("rm", "-f", REMOTE_XML)
-            shell("uiautomator", "dump", REMOTE_XML, timeout=18)
-            return ET.fromstring(adb("exec-out", "cat", REMOTE_XML))
+            # The CLI can exit zero even if waitForIdle fails and no XML is written.
+            result = subprocess.run(["adb", "shell", "uiautomator", "dump", REMOTE_XML],
+                                    capture_output=True, timeout=18, check=True)
+            diagnostic = (result.stdout + result.stderr).decode("utf-8", "replace").strip()
+            if "ERROR:" in diagnostic:
+                raise ET.ParseError(diagnostic)
+            raw = adb("exec-out", "cat", REMOTE_XML)
+            if not raw.lstrip().startswith("<?xml") and not raw.lstrip().startswith("<hierarchy"):
+                raise ET.ParseError(f"Missing hierarchy XML: {diagnostic}; read: {raw[:200]}")
+            tree = ET.fromstring(raw)
+            require(tree.tag == "hierarchy", f"Unexpected UI root: {tree.tag}")
+            return tree
         except (subprocess.SubprocessError, ET.ParseError) as e:
             last = e
             time.sleep(0.5)
@@ -196,7 +206,14 @@ def launcher_navigation():
     click("Home")
     click("Apps")
     expect("Applications")
-    click("Search apps")
+    # API 29 may not expose an EditText hint in text/content-desc.
+    tree = dump()
+    editor = find(tree, "Search apps")
+    if editor is None:
+        editors = [n for n in nodes(tree) if n.get("class") == "android.widget.EditText" and bounds(n)]
+        require(len(editors) == 1, "Expected one visible app-search field")
+        editor = editors[0]
+    click_node(editor)
     shell("input", "text", "zzvehicortexnomatchzz")
     expect("No matching apps")
     back()

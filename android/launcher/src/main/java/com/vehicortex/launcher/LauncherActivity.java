@@ -82,6 +82,7 @@ public class LauncherActivity extends Activity {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private TextView statusLine,mediaTitle,mediaSubtitle,tripSummary,nowPlayingVolume;
     private ImageView albumArt;
+    private android.graphics.Bitmap lastMediaArt;
     private ProgressBar mediaProgress;
     private Button mediaPlay,mediaPrevious,mediaNext;
     private boolean foreground,light,gpsListening,turkish;
@@ -195,7 +196,7 @@ public class LauncherActivity extends Activity {
         turkish=LauncherStrings.turkish(prefs.getString("language","system"),Locale.getDefault());light=isLight();BG=light?0xffedf3f7:0xff0b1019;PANEL=light?0xfff9fcff:0xff151e2c;TILE=light?0xffdce8ed:0xff243345;TEXT=light?0xff142538:0xffedf5f6;MUTED=light?0xff456172:0xffaac0ca;ACCENT=light?0xff08776e:0xff69e0c7;
         getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(light?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR:0);
-        readings.clear();provenance.clear();graphics.clear();scenarioStatus=null;scenarioPlay=null;statusLine=mediaTitle=mediaSubtitle=tripSummary=nowPlayingVolume=null;albumArt=null;mediaProgress=null;mediaPlay=mediaPrevious=mediaNext=null;
+        readings.clear();provenance.clear();graphics.clear();scenarioStatus=null;scenarioPlay=null;statusLine=mediaTitle=mediaSubtitle=tripSummary=nowPlayingVolume=null;albumArt=null;lastMediaArt=null;mediaProgress=null;mediaPlay=mediaPrevious=mediaNext=null;
         int margin=split()?4:10;root=column(margin);root.setBackgroundColor(BG);root.setFocusableInTouchMode(true);
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,insets)->{
             v.setPadding(dp(margin)+insets.getSystemWindowInsetLeft(),dp(margin)+insets.getSystemWindowInsetTop(),
@@ -480,21 +481,28 @@ public class LauncherActivity extends Activity {
         try{startActivity(Intent.createChooser(search,tr("Navigation")));}catch(ActivityNotFoundException|SecurityException e){toast("No compatible maps app");}
     }
     private void openSlot(int i){AppEntry e=findFavorite(i);if(e==null)chooseFavorite(i);else launch(e);}
+    // Avoid redundant accessibility events and layout work on each polling tick.
+    private static void updateText(TextView view, String value){
+        if(!android.text.TextUtils.equals(view.getText(),value))view.setText(value);
+    }
+    private static void updateDescription(View view, String value){
+        if(!android.text.TextUtils.equals(view.getContentDescription(),value))view.setContentDescription(value);
+    }
     private void refreshVehicleReadings(){
         long now=SystemClock.elapsedRealtime();VehicleState data=page==PREVIEW||page==SCENARIO?demo:live;
         for(java.util.Map.Entry<VehicleState.Signal,TextView> e:readings.entrySet()){
-            VehicleState.Signal signal=e.getKey();e.getValue().setText(displayed(data,signal,now));
+            VehicleState.Signal signal=e.getKey();String display=displayed(data,signal,now);updateText(e.getValue(),display);
             VehicleState.Reading r=data.read(signal,now);
             String source=r==null?tr("Unavailable"):r.source.name()+" · "+tr(r.quality.name())+(data.isDemo()?"":String.format(uiLocale()," · %.1f s",r.ageMs(now)/1000.0));
-            TextView tag=provenance.get(signal);if(tag!=null)tag.setText(source);
-            e.getValue().setContentDescription(tr(signal.label)+" "+displayed(data,signal,now)+" "+source);
+            TextView tag=provenance.get(signal);if(tag!=null)updateText(tag,source);
+            updateDescription(e.getValue(),tr(signal.label)+" "+display+" "+source);
         }
         for(CockpitGraphic graphic:graphics)graphic.invalidate();
     }
     private void refreshLive(){
         refreshVehicleReadings();long now=SystemClock.elapsedRealtime();
-        if(statusLine!=null){statusLine.setText(tr("CAN offline")+"  •  "+tr(live.read(VehicleState.Signal.SPEED,now)!=null?"GPS speed":"GPS speed unavailable")+"  •  "+connectionStatus());}
-        if(tripSummary!=null)tripSummary.setText(trip==null?tr("Not recording"):formatTrip(trip));
+        if(statusLine!=null){updateText(statusLine,tr("CAN offline")+"  •  "+tr(live.read(VehicleState.Signal.SPEED,now)!=null?"GPS speed":"GPS speed unavailable")+"  •  "+connectionStatus());}
+        if(tripSummary!=null)updateText(tripSummary,trip==null?tr("Not recording"):formatTrip(trip));
         if(mediaTitle!=null)refreshMedia();
     }
     @SuppressLint("MissingPermission")
@@ -644,10 +652,10 @@ public class LauncherActivity extends Activity {
             MediaMetadata m=controller.getMetadata();title=controller.getPackageName();
             if(m!=null){duration=m.getLong(MediaMetadata.METADATA_KEY_DURATION);String t=m.getString(MediaMetadata.METADATA_KEY_TITLE);if(t!=null&&!t.isEmpty())title=t;String a=m.getString(MediaMetadata.METADATA_KEY_ARTIST);sub=a==null?controller.getPackageName():a;art=m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);if(art==null)art=m.getBitmap(MediaMetadata.METADATA_KEY_ART);}
         }catch(RuntimeException ignored){}}
-        mediaTitle.setText(controller==null?tr(title):title);mediaSubtitle.setText(controller==null?tr(sub):sub);albumArt.setImageBitmap(art);mediaProgress.setVisibility(duration>0?View.VISIBLE:View.GONE);if(duration>0)mediaProgress.setProgress((int)Math.min(1000,1000.0*position/duration));
-        mediaPlay.setText(playing?"Ⅱ":"▶");mediaPrevious.setEnabled((actions&PlaybackState.ACTION_SKIP_TO_PREVIOUS)!=0);mediaNext.setEnabled((actions&PlaybackState.ACTION_SKIP_TO_NEXT)!=0);
+        updateText(mediaTitle,controller==null?tr(title):title);updateText(mediaSubtitle,controller==null?tr(sub):sub);if(art!=lastMediaArt){albumArt.setImageBitmap(art);lastMediaArt=art;}mediaProgress.setVisibility(duration>0?View.VISIBLE:View.GONE);if(duration>0)mediaProgress.setProgress((int)Math.min(1000,1000.0*position/duration));
+        updateText(mediaPlay,playing?"Ⅱ":"▶");mediaPrevious.setEnabled((actions&PlaybackState.ACTION_SKIP_TO_PREVIOUS)!=0);mediaNext.setEnabled((actions&PlaybackState.ACTION_SKIP_TO_NEXT)!=0);
         mediaPlay.setEnabled((actions&(PlaybackState.ACTION_PLAY_PAUSE|(playing?PlaybackState.ACTION_PAUSE:PlaybackState.ACTION_PLAY)))!=0);
-        try{AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);nowPlayingVolume.setText(tr("Volume")+" "+audio.getStreamVolume(AudioManager.STREAM_MUSIC)+"/"+audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC));}catch(RuntimeException ignored){}
+        try{AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);updateText(nowPlayingVolume,tr("Volume")+" "+audio.getStreamVolume(AudioManager.STREAM_MUSIC)+"/"+audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC));}catch(RuntimeException ignored){}
     }
     private void mediaAction(int action){
         if(controller==null)return;try{PlaybackState s=controller.getPlaybackState();if(s==null)return;long a=s.getActions();boolean playing=s.getState()==PlaybackState.STATE_PLAYING;

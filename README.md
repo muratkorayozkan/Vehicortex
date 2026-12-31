@@ -76,9 +76,43 @@ Vehicortex/
 
 Inspector depends on core and vision; Launcher depends on core. Both use the pure Java vehicle-state API in separate in-memory instances. There is no runtime service or inter-application IPC yet. Both APKs keep separate package IDs, versions, build workflows and releases. The repository remains a monorepo; application separation is by module, not Git branch.
 
+
+```mermaid
+flowchart TB
+    subgraph Inspector["Vehicortex Inspector · android/app"]
+        I["Diagnostics & camera discovery"]
+        IS["Offline sessions & CAN/OBD analysis"]
+        IV["Vision experiments & calibration"]
+    end
+    subgraph Launcher["Vehicortex Launcher · android/launcher"]
+        L["Digital cockpit & vehicle schematic"]
+        LM["Media, GPS, apps & widgets"]
+        LS["Isolated parked replay"]
+    end
+    subgraph Core["Shared Vehicortex Core · android/core"]
+        C["Typed vehicle state & source freshness"]
+        CS["CAN/OBD, session & diagnostic helpers"]
+        CR["Synthetic vehicle replay"]
+    end
+    V["Vision library · android/vision<br/>Image geometry & registration"]
+    I --> CS
+    IS --> CS
+    IS --> C
+    IV --> V
+    L --> C
+    LS --> CR
+    IS --> CR
+    LM --> L
+    CR --> C
+```
+
+Arrows show code dependencies and feature relationships, not runtime communication. Each APK owns its own state and storage; verified live vehicle transport is planned, not connected.
+
 [Platform architecture](docs/architecture.md)
 
 ## Latest development source
+
+- Launcher **v0.4.1-dev** (source): reduces redundant cockpit refresh events; publication is conditional on the full automated quality gate.
 
 - Inspector **v0.10.0-dev**: session archive, privacy-reduced diagnostic bundle, timed synthetic coverage, exposure correction and six-case stress report.
 - Inspector **v0.9.0-dev**: independent measured ground-reference error checks and a privacy-reduced technical JSON summary; shared demo-state readouts.
@@ -95,6 +129,12 @@ Both development prereleases passed automated build, lint and host regression ch
 | Launcher v0.4.0-dev | 75 passed | Passed | Pending |
 
 Earlier Inspector builds were bench-tested on an Android 12 (API 31) test device. Latest Launcher device validation and final head-unit compatibility remain pending. This project is experimental, not a production driving aid.
+
+## Automated quality gate
+
+GitHub Actions runs both APKs at 1024 × 600 / 240 dpi on Android 10 and 12 emulators. The matrix checks activity lifecycle, navigation, offline sessions, synthetic vision, parked replay isolation and settings persistence. Failed scenarios retain JUnit XML, screenshots and runtime logs. Both matrix jobs must succeed before the independent Inspector and Launcher build, lint, host regression and release workflows can publish an APK.
+
+Use [Android emulator smoke](https://github.com/muratkorayozkan/Vehicortex/actions/workflows/android-emulator-smoke.yml) for a manual test-only run (`release_target: none`) or select an application for a gated development release. A successful emulator run does not establish physical camera, CAN or OEM head-unit compatibility.
 
 ## Technology
 
