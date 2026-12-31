@@ -85,7 +85,7 @@ Inspector depends on core and vision. Launcher currently owns a separate in-memo
 | Inspector v0.8.0-dev | 147 passed | Passed | Pending |
 | Launcher v0.2.0-dev | 41 passed | Passed | Pending |
 
-Earlier Inspector builds were bench-tested on a Samsung Galaxy A31 (Android 12). Latest Launcher device validation and final head-unit compatibility remain pending. This project is experimental, not a production driving aid.
+Earlier Inspector builds were bench-tested on an Android 12 (API 31) test device. Latest Launcher device validation and final head-unit compatibility remain pending. This project is experimental, not a production driving aid.
 
 ## Technology
 
@@ -112,7 +112,7 @@ Earlier Inspector builds were bench-tested on a Samsung Galaxy A31 (Android 12).
 
 ## Target hardware
 
-Initial target: 2017 Fiat Egea, aftermarket K2401/NWD Allwinner head unit, reported Android API 29, 1024 × 600 physical display, Hiworld CAN decoder. Bench device: Samsung Galaxy A31, Android 12. The architecture aims to remain vehicle-independent; supported signals, actual camera coexistence and hardware compatibility must be verified.
+Initial target: 2017 Fiat Egea, aftermarket K2401/NWD Allwinner head unit, reported Android API 29, 1024 × 600 physical display, Hiworld CAN decoder. Bench test environment: Android 12 (API 31). The architecture aims to remain vehicle-independent; supported signals, actual camera coexistence and hardware compatibility must be verified.
 
 ## Privacy and safety
 

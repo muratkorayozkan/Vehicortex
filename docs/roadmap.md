@@ -1,6 +1,6 @@
 # Vehicortex — development roadmap
 
-Vehicortex is currently a development laboratory, not a production driving or parking aid. The initial hardware is a Fiat Egea with an aftermarket K2401/NWD Allwinner Android head unit (reported SDK 29, 1024×600, density unknown) and Hiworld decoder. The Galaxy A31 (API 31) is the available bench Android device. Continue to preserve the OEM reverse-camera display. ESP32 integration and a persistent APK signing key are deferred by choice.
+Vehicortex is currently a development laboratory, not a production driving or parking aid. The initial hardware is a Fiat Egea with an aftermarket K2401/NWD Allwinner Android head unit (reported SDK 29, 1024×600, density unknown) and Hiworld decoder. The available bench test device runs Android 12 (API 31). Continue to preserve the OEM reverse-camera display. ESP32 integration and a persistent APK signing key are deferred by choice.
 
 ## Phase 1 — bench-ready foundation (no vehicle required)
 
@@ -35,7 +35,7 @@ Vehicortex is currently a development laboratory, not a production driving or pa
 ### v0.7.0-dev source progress
 - Prioritize the core vision path over multi-session dashboard history while the vehicle is unavailable. Added quarter-low-pixel / half-degree refinement, synthetic drift benchmark, opaque newest-footprint overlap and coverage visualization; all are still-image experiments.
 - Portable lens and ground profiles and direct Downloads PNG/report export support repeatable independent phone-camera tests. Sequence pose, quality and stage-time reports are ready for bench measurement; capture timestamps, physical occupancy, real drift, false-accept/reject rates, CPU/thermal behavior and live integration remain open.
-- First independent physical validation is planned on the Galaxy A31 following [the phone-camera test protocol](phone-vision-test.md); actual head-unit tests follow separately.
+- First independent physical validation is planned on the Android 12 (API 31) test device following [the phone-camera test protocol](phone-vision-test.md); actual head-unit tests follow separately.
 
 ### v0.8.0-dev source progress
 
@@ -56,7 +56,7 @@ Vehicortex is currently a development laboratory, not a production driving or pa
 ## Launcher independent development
 
 - v0.1.0-dev: standalone HOME-capable app, local clock, unknown speed/RPM readouts, configurable favorites, searchable app drawer, Inspector shortcut, settings and independent CI/release stream.
-- Pending: A31 1024×600 layout and lifecycle tests; K2401 default-home compatibility and reversible OEM restore while parked; verified steering controls and media integration only after evidence. Do not expose raw or simulated telemetry as current vehicle data.
+- Pending: Android 12 (API 31) test device 1024×600 layout and lifecycle tests; K2401 default-home compatibility and reversible OEM restore while parked; verified steering controls and media integration only after evidence. Do not expose raw or simulated telemetry as current vehicle data.
 
 ## Phase 4 — optional expansion (after evidence)
 

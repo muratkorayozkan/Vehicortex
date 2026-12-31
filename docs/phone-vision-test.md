@@ -1,4 +1,4 @@
-# First physical-camera validation: Galaxy A31
+# First physical-camera validation: Android 12 (API 31)
 
 The first physical vision dataset will use the phone camera on a stationary indoor flat surface, not the Fiat Egea and not the OEM reverse-camera interface. Vehicortex imports files; use the phone's own camera application to take photos. Simulated 1024×600 layout testing and physical-camera validation are distinct tests. Keep original files and reports private.
 
