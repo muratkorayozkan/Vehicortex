@@ -16,8 +16,11 @@ public class MainActivity extends Activity {
     private String report = "";
     private ScrollView navScroll;
     private LinearLayout reportPanel;
-    private Button reportToggle;
-    private boolean showingReport;
+    private Button homeButton;
+    private ScrollView homePanel;
+    private LinearLayout assistantPanel;
+    private static final int HOME=0, REPORT=1, MODULES=2, ASSISTANT=3;
+    private int currentScreen=HOME;
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         LinearLayout root=new LinearLayout(this);
@@ -25,8 +28,9 @@ public class MainActivity extends Activity {
         LinearLayout header=new LinearLayout(this);header.setGravity(android.view.Gravity.CENTER_VERTICAL);
         TextView title=new TextView(this);title.setText("Vehicortex");title.setTextSize(24);title.setTextColor(0xffe8f5f5);
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        reportToggle=new Button(this);reportToggle.setAllCaps(false);reportToggle.setText("Hardware report");
-        header.addView(reportToggle,new LinearLayout.LayoutParams(-2,-2));root.addView(header);
+        homeButton=new Button(this);homeButton.setAllCaps(false);homeButton.setText("Home");
+        homeButton.setOnClickListener(v->showScreen(HOME));
+        header.addView(homeButton,new LinearLayout.LayoutParams(-2,-2));root.addView(header);
         TextView subtitle=new TextView(this);subtitle.setText("Development lab • offline and parked diagnostics");subtitle.setTextColor(0xff91a8ba);root.addView(subtitle);
         android.widget.FrameLayout body=new android.widget.FrameLayout(this);root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout nav=new LinearLayout(this);nav.setOrientation(LinearLayout.VERTICAL);
@@ -34,6 +38,15 @@ public class MainActivity extends Activity {
         body.addView(navScroll,new android.widget.FrameLayout.LayoutParams(-1,-1));
         boolean wide=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         int columns=wide && getResources().getConfiguration().screenWidthDp>=600?3:2;
+        homePanel=new ScrollView(this);homePanel.setFillViewport(true);
+        LinearLayout home=new LinearLayout(this);home.setOrientation(LinearLayout.VERTICAL);home.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        homePanel.addView(home);body.addView(homePanel,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        LinearLayout choices=new LinearLayout(this);choices.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);home.addView(choices,new LinearLayout.LayoutParams(-1,-2));
+        homeChoice(choices,"Hardware Report",REPORT,wide);
+        homeChoice(choices,"Modules",MODULES,wide);
+        homeChoice(choices,"Local Assistant",ASSISTANT,wide);
+        assistantPanel=new LinearLayout(this);assistantPanel.setOrientation(LinearLayout.VERTICAL);
+        section(assistantPanel,"LOCAL ASSISTANT");body.addView(assistantPanel,new android.widget.FrameLayout.LayoutParams(-1,-1));
         String[] titles={"Offline vision","Dashboard simulation","Vehicle explorer","CAN log analyser","Camera probe","BLE discovery"};
         String[] details={"Ground-plane warp and history","Virtual vehicle signals","Vendor discovery and export","Offline CAN / OBD logs","Manual parked-only diagnostics","Deferred • advertisements only"};
         Class<?>[] screens={VisionLab.class,DemoDashboard.class,VehicleExplorer.class,CanLab.class,CameraProbe.class,BleExplorer.class};
@@ -59,20 +72,27 @@ public class MainActivity extends Activity {
         output = new TextView(this);output.setTextIsSelectable(true);output.setTextSize(13);output.setPadding(dp(6),dp(6),dp(6),dp(6));
         ScrollView scroll = new ScrollView(this);scroll.setBackgroundColor(0xff132332);scroll.addView(output);
         reportPanel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        reportToggle.setOnClickListener(v->showReport(!showingReport));
-        setContentView(root);showReport(state!=null&&state.getBoolean("showReport"));refresh();
+        setContentView(root);showScreen(state==null?HOME:state.getInt("screen",HOME));
     }
-    private void showReport(boolean visible){
-        showingReport=visible;
-        navScroll.setVisibility(visible?android.view.View.GONE:android.view.View.VISIBLE);
-        reportPanel.setVisibility(visible?android.view.View.VISIBLE:android.view.View.GONE);
-        reportToggle.setText(visible?"Modules":"Hardware report");
+    private void homeChoice(LinearLayout parent,String label,int screen,boolean wide){
+        Button button=new Button(this);button.setAllCaps(false);button.setText(label);button.setTextSize(18);
+        button.setMinHeight(dp(88));button.setOnClickListener(v->showScreen(screen));
+        LinearLayout.LayoutParams lp=wide?new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-1,-2);
+        lp.setMargins(dp(4),dp(4),dp(4),dp(4));parent.addView(button,lp);
+    }
+    private void showScreen(int screen){
+        currentScreen=screen>=HOME&&screen<=ASSISTANT?screen:HOME;
+        homePanel.setVisibility(currentScreen==HOME?android.view.View.VISIBLE:android.view.View.GONE);
+        navScroll.setVisibility(currentScreen==MODULES?android.view.View.VISIBLE:android.view.View.GONE);
+        reportPanel.setVisibility(currentScreen==REPORT?android.view.View.VISIBLE:android.view.View.GONE);
+        assistantPanel.setVisibility(currentScreen==ASSISTANT?android.view.View.VISIBLE:android.view.View.GONE);
+        homeButton.setVisibility(currentScreen==HOME?android.view.View.GONE:android.view.View.VISIBLE);
+        if(currentScreen==REPORT&&report.isEmpty())refresh();
     }
     @Override protected void onSaveInstanceState(Bundle state){
-        super.onSaveInstanceState(state);state.putBoolean("showReport",showingReport);
+        super.onSaveInstanceState(state);state.putInt("screen",currentScreen);
     }
-    @Override public void onBackPressed(){if(showingReport)showReport(false);else super.onBackPressed();
-    }
+    @Override public void onBackPressed(){if(currentScreen!=HOME)showScreen(HOME);else super.onBackPressed();}
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
     private void section(LinearLayout parent,String label){
         TextView t=new TextView(this);t.setText(label);t.setTextSize(12);t.setTextColor(0xff76d8d1);t.setPadding(dp(4),dp(8),0,dp(4));parent.addView(t);
