@@ -108,3 +108,11 @@ See [OEM integration research and validation](oem-integration.md).
 - Timed experimental vision coverage now selects the newest eligible capture by timestamp, uses consistent draw and ownership order and reports three age bands. Real capture timing remains unknown.
 - Launcher displays the count of actual fresh effective signals by source and reported/estimated/unavailable quality, excluding demo and stale data.
 - Next bench work: controlled repeated-log correlation beyond two conditions, registration algorithm alternatives and portable calibration/coverage report refinements. Hiworld mapping, actual camera coexistence and measured vision performance still require stationary target hardware.
+
+### Repeated CAN trials and exposure recovery — Inspector 0.14.0-dev / Launcher 0.8.0-dev
+
+- Previous releases passed the full [Android quality gate](https://github.com/muratkorayozkan/Vehicortex/actions/runs/52999935077) (227 core and 86 Launcher checks).
+- Added independent repeated CAN evidence and optional control-baseline agreement with local exports; no automatic signal mapping.
+- Vision lab now offers an opt-in gain/offset recovery path and a deterministic ten-case exposure benchmark. Real-image performance is not established.
+- Launcher distinguishes missing, stale, invalidated and future-dated live observations without synthesizing values.
+- Next no-vehicle work: portable calibration/coverage report refinements, replay candidate review and local assistant command UI. Actual CAN and OEM integration, room/phone camera validation and vehicle camera geometry remain hardware gates.

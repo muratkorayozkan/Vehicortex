@@ -21,6 +21,13 @@ public final class OfflineCoreTest {
             int i=2*y*w+2*x;out[y*(w/2)+x]=(a[i]+a[i+1]+a[i+w]+a[i+w+1]+2)/4;
         }return out;
     }
+    private static CanRepeatability.Capture capture(String... frames)throws Exception{
+        StringBuilder input=new StringBuilder();for(String f:frames)for(int i=0;i<3;i++)input.append(f).append('\n');
+        return new CanRepeatability.Capture(CanLog.read(new StringReader(input.toString())));
+    }
+    private static CanRepeatability.Row group(CanRepeatability trials,String name){
+        for(CanRepeatability.Row row:trials.rows)if(row.key.equals(name))return row;return null;
+    }
     public static void main(String[] args)throws Exception{
         OemDiscovery.Summary oem=new OemDiscovery.Summary();
         expect(oem.families().isEmpty()&&oem.profile().startsWith("Unknown"),"empty OEM scan does not imply unsupported");
@@ -133,6 +140,27 @@ public final class OfflineCoreTest {
         CanLog.Result formula=CanLog.read(new StringReader("=bus 123#00\n=bus 123#00\n=bus 123#00"));
         expect(CanComparison.compare(formula,formula).csv("",false).contains("\"'=bus 123\""),"comparison CSV formula escaped");
         base.limited=true;expect(CanComparison.compare(base,changed).summary().contains("IMPORT LIMITED"),"partial comparison captures disclosed");
+        CanRepeatability.Capture baseline1=capture("can0 123#80","can0 456#00","can0 555#00","can0 666#00","can0 789#00");
+        CanRepeatability.Capture action1=capture("can0 123#04","can0 456#01","can0 555#02","can0 666#01","can0 789#08");
+        CanRepeatability.Capture baseline2=capture("can0 123#80","can0 456#00","can0 555#02","can0 789#00","can1 666#00");
+        CanRepeatability.Capture action2=capture("can0 123#04","can0 456#00","can0 555#00","can0 789#08","can1 666#01");
+        CanRepeatability.Capture control=capture("can0 123#00","can0 456#00");
+        CanRepeatability trials=CanRepeatability.compare(baseline1,action1,baseline2,action2,control);
+        CanRepeatability.Row repeat=group(trials,"can0 123");
+        expect(trials.repeatGroups==2&&trials.matchedGroups==1,"repeated groups distinct from control matched");
+        expect(CanComparison.Row.hex(repeat.rise).equals("04")&&CanComparison.Row.hex(repeat.fall).equals("80"),"same direction repeated masks");
+        expect(CanComparison.Row.hex(repeat.controlMatch).equals("04")&&CanComparison.Row.hex(repeat.controlMismatch).equals("80"),"control holdout per bit");
+        expect(CanComparison.Row.hex(group(trials,"can0 555").conflict).equals("02"),"opposite trial direction conflict");
+        expect(CanComparison.Row.hex(group(trials,"can0 456").unrepeated).equals("01"),"valid second trial did not repeat");
+        expect(CanComparison.Row.hex(group(trials,"can0 666").insufficient).equals("01")&&CanComparison.Row.hex(group(trials,"can1 666").insufficient).equals("01"),"different buses never merge");
+        expect(CanComparison.Row.hex(group(trials,"can0 789").controlUnknown).equals("08"),"missing holdout group unknown");
+        expect(CanRepeatability.compare(baseline1,action1,baseline2,action2,null).matchedGroups==0,"control absent never matched");
+        expect(trials.render("",true).contains("can0 123")&&!trials.render("",true).contains("can0 555"),"repeated-only filter");
+        expect(trials.csv("",true,true).contains("SYNTHETIC_UNVERIFIED")&&trials.csv("",false,false).contains("OFFLINE_UNVERIFIED"),"trial explicit export provenance");
+        CanRepeatability.Capture few=new CanRepeatability.Capture(CanLog.read(new StringReader("can0 123#04")));
+        expect(CanComparison.Row.hex(group(CanRepeatability.compare(baseline1,action1,baseline2,few,null),"can0 123").insufficient).equals("84"),"low sample cannot confirm repeat");
+        CanRepeatability.Capture dlcOther=capture("can0 123#8000");
+        expect(group(CanRepeatability.compare(baseline1,action1,dlcOther,dlcOther,null),"can0 123").repeatBits==0,"payload lengths never merge across trials");
         StringBuilder large=new StringBuilder();
         for(int i=0;i<CanLog.MAX_LINES+1;i++)large.append("can0 123#01020304\n");
         long started=System.nanoTime();CanLog.Result bounded=CanLog.read(new StringReader(large.toString()));
@@ -364,6 +392,19 @@ public final class OfflineCoreTest {
         expect(!timedCoverage.includes(0)&&timedCoverage.includes(1)&&!timedCoverage.includes(2)&&!timedCoverage.includes(3),"time mask excludes expired, future and unknown timestamps");
         expect(timedCoverage.ownerAt(0,0)==0&&timedCoverage.ownerAt(60,0)==2&&timedCoverage.ownerAt(120,0)==0,"unknown age never creates coverage");
         expect(VehicleSession.demo(9000).speed.equals(com.vehicortex.vehicle.VehicleReplay.at(9000).value(VehicleState.Signal.SPEED)),"shared synthetic speed");
+        int[] exposureRef=RigidMotion.texture(192,192),exposureLow=ExposureBenchmark.low(exposureRef);
+        int[] exposureClean=RigidMotion.syntheticView(exposureRef,192,192,new RigidMotion.Pose(12.5,-7.5,5.5));
+        for(double[] exposureTransform:new double[][]{{.70,-18},{1.40,12}}){
+            int[] altered=ExposureBenchmark.apply(exposureClean,exposureTransform[0],exposureTransform[1]),alteredLow=ExposureBenchmark.low(altered);
+            expect(MotionQuality.estimate(exposureLow,alteredLow,96,96,12,exposureRef,altered)==null,"standard rejects severe synthetic exposure");
+            MotionQuality.Result recovered=ExposureMotion.estimate(exposureLow,alteredLow,96,96,12,exposureRef,altered);
+            expect(recovered!=null&&recovered.method.equals("GAIN_OFFSET"),"experimental gain recovery branch");
+            expect(Math.hypot(recovered.pose.x-6.25,recovered.pose.y+3.75)<.5&&Math.abs(recovered.pose.yaw-5.5)<.6,"known exposure pose recovered");
+        }
+        expect(ExposureMotion.estimate(exposureLow,exposureLow,96,96,12,exposureRef,new int[192*192])==null,"inconsistent scales rejected");
+        expect(ExposureMotion.estimate(exposureLow,new int[96*96],96,96,12,exposureRef,new int[192*192])==null,"flat exposure rejected");
+        String exposureReport=ExposureBenchmark.run();System.out.println(exposureReport);
+        expect(exposureReport.contains("Experimental accepted valid 6/6 | adversarial accepted 0/4"),"synthetic exposure challenge outcomes");
         String stress=VisionStress.run();
         System.out.println(stress);
         expect(stress.contains("clean fractional")&&stress.contains("half occluded")&&stress.contains("unrelated noise"),"synthetic challenge matrix");

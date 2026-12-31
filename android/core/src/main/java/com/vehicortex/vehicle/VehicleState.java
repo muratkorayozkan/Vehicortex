@@ -7,6 +7,7 @@ import java.util.Locale;
 public final class VehicleState {
     public enum Source { GPS, CAN, OBD, MCU, DEMO, OEM }
     public enum Quality { REPORTED, ESTIMATED, SYNTHETIC }
+    public enum Availability { FRESH, UNAVAILABLE, STALE, INVALIDATED, FUTURE_TIMESTAMP }
     public enum Signal {
         SPEED("Speed","km/h",0,300), RPM("Engine","rpm",0,12000),
         COOLANT("Coolant","°C",-50,180), FUEL("Fuel","%",0,100),
@@ -82,6 +83,24 @@ public final class VehicleState {
         for(Source source:PRIORITY){Reading r=bySource.get(source);
             if(r!=null&&now>=r.time&&now-r.time<=maxAge(s))return r;}
         return null;
+    }
+    /** Explain missing effective data without exposing or reusing a stale value.
+     * If several sources are missing, stale observed data takes precedence, then future, then invalidation.
+     */
+    public Availability availability(Signal signal,long now){
+        if(signal==null||now<0)return Availability.UNAVAILABLE;
+        if(read(signal,now)!=null)return Availability.FRESH;
+        EnumMap<Source,Reading> bySource=values.get(signal);
+        if(bySource!=null&&!bySource.isEmpty()){
+            boolean future=false;
+            for(Reading r:bySource.values()){
+                if(now>=r.time)return Availability.STALE;
+                future=true;
+            }
+            if(future)return Availability.FUTURE_TIMESTAMP;
+        }
+        EnumMap<Source,Long> marks=invalidated.get(signal);
+        return marks!=null&&!marks.isEmpty()?Availability.INVALIDATED:Availability.UNAVAILABLE;
     }
     public void clear(){values.clear();invalidated.clear();changed();}
     public void clear(Source source){for(EnumMap<Source,Reading> map:values.values())map.remove(source);for(EnumMap<Source,Long> map:invalidated.values())map.remove(source);changed();}

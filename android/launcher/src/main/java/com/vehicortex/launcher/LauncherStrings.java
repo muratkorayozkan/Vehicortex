@@ -26,7 +26,7 @@ final class LauncherStrings {
             {"Remove Android widget","Android widget kaldır"},{"Default home app","Varsayılan ana ekran"},{"Android settings","Android ayarları"},
             {"Choose or restore the factory home app in Android settings. Test only while parked.","Android ayarlarında fabrika ana ekranını seç veya geri yükle. Yalnız park hâlinde test et."},
             {"CAN offline","CAN çevrimdışı"},{"Live signals","Canlı sinyaller"},{"CAN readings","CAN verileri"},{"GPS speed unavailable","GPS hızı yok"},{"Not recording","Kayıt yok"},{"Offline","Çevrimdışı"},{"Mobile","Mobil"},{"Network","Ağ"},
-            {"BT on","BT açık"},{"BT off","BT kapalı"},{"GPS on","GPS açık"},{"GPS off","GPS kapalı"},{"Unavailable","Bilinmiyor"},
+            {"BT on","BT açık"},{"BT off","BT kapalı"},{"GPS on","GPS açık"},{"GPS off","GPS kapalı"},{"Unavailable","Bilinmiyor"},{"Stale","Süresi dolmuş"},{"Invalidated","Geçersiz"},{"Future timestamp","Gelecek zaman damgası"},
             {"Precise location not granted; GPS speed unavailable","Hassas konum izni yok; GPS hızı kullanılamıyor"},{"GPS unavailable","GPS kullanılamıyor"},
             {"GPS estimates only. Recording is manual, while Launcher is visible; opening another app stops and saves the trip. No coordinates are stored.","Yalnız GPS tahmini. Kayıt elle başlatılır ve Launcher görünürken sürer; başka uygulama açılırsa durur ve kaydedilir. Koordinat saklanmaz."},
             {"Start GPS journey","GPS yolculuğunu başlat"},{"Stop and save","Durdur ve kaydet"},{"Allow precise location to record a journey","Yolculuk için hassas konum izni ver"},

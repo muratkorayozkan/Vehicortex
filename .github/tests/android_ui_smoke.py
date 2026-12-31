@@ -221,6 +221,23 @@ def inspector_can_comparison():
     expect("Compare logs")
 
 
+def inspector_can_trials():
+    launch(INSPECTOR, "MainActivity")
+    click("Modules")
+    click("CAN log analyser")
+    click("Repeat trials")
+    expect("CAN repeated trials", prefix=True)
+    click("Trial sample")
+    report = expect("REPEATED CAN TRIALS", prefix=True).get("text", "")
+    require("Repeated groups: 1" in report and "control-matched groups: 1" in report, "Expected repeated synthetic candidate")
+    require("conflict 02" in report, "Expected direction conflict")
+    click("Repeated groups only")
+    filtered = expect("REPEATED CAN TRIALS", prefix=True).get("text", "")
+    require("can0 555" not in filtered, "Repeated-only filter failed")
+    click("Clear trials")
+    expect("0/5 captures", prefix=True)
+
+
 def inspector_vision():
     launch(INSPECTOR, "MainActivity")
     click("Modules")
@@ -230,6 +247,10 @@ def inspector_vision():
     expect("SYNTHETIC 5/5 placed", prefix=True, timeout=45)
     click_scroll("Time mask")
     expect("TIMED MASK:", prefix=True)
+    click_scroll("Gain recovery: Off")
+    expect("Gain recovery: On")
+    click("Gain recovery: On")
+    expect("Gain recovery: Off")
     back()
     expect("Offline vision")
 
@@ -327,7 +348,7 @@ def main():
     require(sdk == os.environ.get("ANDROID_API"), f"Unexpected API: {sdk}")
     require("Override size: 1024x600" in shell("wm", "size"), "Target resolution was not applied")
     suite = ET.Element("testsuite", name=f"Vehicortex UI API {sdk}")
-    cases = [inspector_home, inspector_dashboard, inspector_can_replay, inspector_can_comparison, inspector_vision,
+    cases = [inspector_home, inspector_dashboard, inspector_can_replay, inspector_can_comparison, inspector_can_trials, inspector_vision,
              launcher_navigation, launcher_scenario, launcher_preferences]
     failures = 0
     lines = [f"### Android API {sdk} — 1024×600 UI regressions", "", "| Test | Result |", "|---|---|"]

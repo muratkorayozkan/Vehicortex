@@ -59,4 +59,12 @@ final class LauncherPolicy {
         int source(VehicleState.Source source){Integer n=sources.get(source);return n==null?0:n;}
     }
     static Coverage coverage(VehicleState state,long now){return new Coverage(state,now);}
+    static String availabilityLabel(VehicleState.Availability availability){
+        switch(availability){
+            case STALE:return "Stale";
+            case INVALIDATED:return "Invalidated";
+            case FUTURE_TIMESTAMP:return "Future timestamp";
+            default:return "Unavailable";
+        }
+    }
 }

@@ -30,3 +30,9 @@ Compare separate read-only captures of a controlled baseline and one changed veh
 Masks are byte-ordered hexadecimal (first two characters correspond to payload byte 0, bit 0 is its least significant bit). For example a synthetic rise mask `0400` marks byte 0 bit 2. This is an illustrative value, not a Fiat or Hiworld mapping.
 
 The screen ranks constant flips first and limits display to 200 groups; filtered CSV includes all matching groups. CSV fields disclose offline/unverified or synthetic/unverified provenance. The generated pair is isolated from imported captures. Reports stay on the device unless the user deliberately exports/shares them; do not upload raw vehicle captures or private identifiers to the public repository.
+
+## Independent repeated trials (Inspector 0.14.0-dev)
+
+In CAN analyser → Repeat trials, import two independently recorded baseline/action pairs and optionally a fifth, independently recorded baseline-only control. Use comparable conditions, change one physical control at a time while safely parked, and never reuse a capture for multiple slots. Select files or the explicitly synthetic example; neither writes to the vehicle.
+
+Each exact bus/ID/DLC group needs at least three observations per condition. Repeated rise/fall masks identify the same constant directional change in both trials; conflict marks opposite directions, and non-repeated/insufficient masks distinguish missing evidence. The optional control baseline reports matching, mismatching or unknown observations on repeated bits. Up to 4,096 candidate groups are retained; the display and local filtered CSV disclose limits and provenance. Even a control-matched repeat is only a candidate for independent validation, not a decoded or statistically validated signal.

@@ -495,7 +495,7 @@ public class LauncherActivity extends Activity {
         for(java.util.Map.Entry<VehicleState.Signal,TextView> e:readings.entrySet()){
             VehicleState.Signal signal=e.getKey();String display=displayed(data,signal,now);updateText(e.getValue(),display);
             VehicleState.Reading r=data.read(signal,now);
-            String source=r==null?tr("Unavailable"):r.source.name()+" · "+tr(r.quality.name())+(data.isDemo()?"":String.format(uiLocale()," · %.1f s",r.ageMs(now)/1000.0));
+            String source=r==null?tr(LauncherPolicy.availabilityLabel(data.availability(signal,now))):r.source.name()+" · "+tr(r.quality.name())+(data.isDemo()?"":String.format(uiLocale()," · %.1f s",r.ageMs(now)/1000.0));
             TextView tag=provenance.get(signal);if(tag!=null)updateText(tag,source);
             updateDescription(e.getValue(),tr(signal.label)+" "+display+" "+source);
         }

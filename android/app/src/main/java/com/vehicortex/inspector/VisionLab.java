@@ -23,7 +23,7 @@ public class VisionLab extends Activity {
     private final float[] points=new float[8];
     private int corners;
     private boolean showHistory,showCoverage,busy,synthetic;
-    private boolean timeMask;
+    private boolean timeMask,experimentalExposure;
     private static final long DEMO_MAX_AGE_MS=2000;
     private HistoryCoverage.Result coverage;
     private boolean checkMode;
@@ -74,6 +74,9 @@ public class VisionLab extends Activity {
             timeMask=!timeMask;coverage=null;showHistory=true;showCoverage=true;refresh();
         });
         LinearLayout stressRow=new LinearLayout(this);controlsPanel.addView(stressRow);button(stressRow,"Vision stress test",v->stressTest());
+        LinearLayout exposureRow=new LinearLayout(this);controlsPanel.addView(exposureRow);
+        button(exposureRow,"Gain recovery: Off",v->{experimentalExposure=!experimentalExposure;((Button)v).setText(experimentalExposure?"Gain recovery: On":"Gain recovery: Off");message.setText(experimentalExposure?"Experimental gain recovery enabled for offline matching only.":"Standard offline matching selected.");});
+        button(exposureRow,"Exposure test",v->exposureTest());
         LinearLayout checkRow=new LinearLayout(this);controlsPanel.addView(checkRow);
         button(checkRow,"Ground check",v->startGroundCheck());button(checkRow,"Check result",v->finishGroundCheck());
         reportButton=button(inspection,"Vision report",v->reportFiles());
@@ -293,22 +296,24 @@ public class VisionLab extends Activity {
         return spec!=null&&tile.measured==spec.measured&&tile.image.getWidth()==bev.getWidth()&&tile.image.getHeight()==bev.getHeight()&&
                 (tile.ground==null?synthetic&&activeGround==null:!synthetic&&tile.ground.sameGeometry(activeGround));
     }
-    private static MotionQuality.Result matchBitmaps(Bitmap previous,Bitmap current){
+    private static MotionQuality.Result matchBitmaps(Bitmap previous,Bitmap current,boolean experimental){
         int w=current.getWidth()/4,h=current.getHeight()/4;
         int radius=Math.min(12,(Math.min(w,h)-12)/2-(int)Math.ceil(Math.hypot(w/2.0,h/2.0)*Math.sin(Math.toRadians(12)))-2);
-        return radius<2?null:MotionQuality.estimate(luma(previous,w,h),luma(current,w,h),w,h,radius,luma(previous,w*2,h*2),luma(current,w*2,h*2));
+        if(radius<2)return null;
+        int[] a=luma(previous,w,h),b=luma(current,w,h),fineA=luma(previous,w*2,h*2),fineB=luma(current,w*2,h*2);
+        return experimental?ExposureMotion.estimate(a,b,w,h,radius,fineA,fineB):MotionQuality.estimate(a,b,w,h,radius,fineA,fineB);
     }
     private void estimate(){
         if(bev==null||tiles.isEmpty())return;Tile last=tiles.get(tiles.size()-1);
         if(!compatible(last)){message.setText("Match requires the same ground profile, warp dimensions and source kind.");return;}
-        Bitmap current=bev;setBusy(true,"Multi-scale offline pose and region verification…");
+        Bitmap current=bev;final boolean experimental=experimentalExposure;setBusy(true,"Multi-scale offline pose and region verification…");
         worker.execute(()->{
             long started=System.nanoTime();MotionQuality.Result candidate=null;
-            try{candidate=matchBitmaps(last.image,current);}catch(RuntimeException ignored){}
+            try{candidate=matchBitmaps(last.image,current,experimental);}catch(RuntimeException ignored){}
             final MotionQuality.Result match=candidate;double ms=(System.nanoTime()-started)/1e6;
             runOnUiThread(()->{
                 if(isDestroyed()||isFinishing())return;
-                if(match==null){lastReport=String.format(Locale.US,"OFFLINE POSE • NOT LIVE\nRejected: no reliable bounded match\nMatch %.2f ms (this device)\n",ms);setBusy(false,String.format(Locale.US,"No reliable pose match (%.1f ms); history unchanged.",ms));return;}
+                if(match==null){lastReport=String.format(Locale.US,"OFFLINE POSE • NOT LIVE\nRejected: no reliable bounded match\nExperimental exposure enabled: %s\nMatch %.2f ms (this device)\n",experimental,ms);setBusy(false,String.format(Locale.US,"No reliable pose match (%.1f ms); history unchanged.",ms));return;}
                 RigidMotion.Pose pose=last.pose.compose(new RigidMotion.Pose(match.pose.x*4,match.pose.y*4,match.pose.yaw));
                 if(!poseWithinBounds(pose)){lastReport="OFFLINE POSE • NOT LIVE\nRejected: mosaic bounds reached\n";setBusy(false,"Pose outside mosaic bounds; history unchanged.");return;}
                 x.setText(String.format(Locale.US,"%.1f",pose.x));y.setText(String.format(Locale.US,"%.1f",pose.y));angle.setText(String.format(Locale.US,"%.1f",pose.yaw));
@@ -318,7 +323,7 @@ public class VisionLab extends Activity {
         });
     }
     private static boolean poseWithinBounds(RigidMotion.Pose p){return GroundPlane.finite(p.x)&&GroundPlane.finite(p.y)&&GroundPlane.finite(p.yaw)&&Math.abs(p.x)<=2000&&Math.abs(p.y)<=2000&&Math.abs(p.yaw)<=360;}
-    private static String matchLine(MotionQuality.Result m,RigidMotion.Pose pose){return String.format(Locale.US,"Relative %.1f / %.1f px / %.1f° | cumulative %.1f / %.1f px / %.1f° | error %.2f | gap %.2f | agreement %.1f%% | %d/9 regions",m.pose.x*4,m.pose.y*4,m.pose.yaw,pose.x,pose.y,pose.yaw,m.error,m.gap,100*m.inliers,m.regions);}
+    private static String matchLine(MotionQuality.Result m,RigidMotion.Pose pose){return String.format(Locale.US,"Relative %.1f / %.1f px / %.1f° | cumulative %.1f / %.1f px / %.1f° | error %.2f | gap %.2f | agreement %.1f%% | %d/9 regions | %s gain %.3f offset %.1f",m.pose.x*4,m.pose.y*4,m.pose.yaw,pose.x,pose.y,pose.yaw,m.error,m.gap,100*m.inliers,m.regions,m.method,m.gain,m.offset);}
     private void add(){
         if(bev==null||spec==null)return;
         if(!tiles.isEmpty()&&!compatible(tiles.get(tiles.size()-1))){message.setText("Different ground profile or source kind. Clear history before adding.");return;}
@@ -361,6 +366,19 @@ public class VisionLab extends Activity {
             });
         });
     }
+    private void exposureTest(){
+        setBusy(true,"Comparing standard and experimental gain recovery…");
+        worker.execute(()->{
+            String text;try{text=ExposureBenchmark.run();}catch(RuntimeException e){text=null;}
+            final String report=text;
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;
+                if(report==null){setBusy(false,"Exposure test failed; history unchanged.");return;}
+                lastReport=report;setBusy(false,"SYNTHETIC exposure report ready • history unchanged.");
+                new AlertDialog.Builder(this).setTitle("Synthetic gain recovery test").setMessage(report).setPositiveButton("OK",null).show();
+            });
+        });
+    }
     private void stressTest(){
         setBusy(true,"Running synthetic registration stress tests…");
         worker.execute(()->{
@@ -399,7 +417,7 @@ public class VisionLab extends Activity {
         VisionProfile.Ground ground;
         try{ground=selectedGround();}catch(Exception e){message.setText("Invalid ground profile or dimensions.");return;}
         GroundPlane.Size target=ground.size();
-        setBusy(true,"Stitching new offline sequence by filename…");
+        final boolean experimental=experimentalExposure;setBusy(true,"Stitching new offline sequence by filename…");
         worker.execute(()->{
             ArrayList<NamedImage> ordered=new ArrayList<>();
             for(Uri uri:selected)ordered.add(new NamedImage(uri,displayName(uri)));
@@ -411,7 +429,7 @@ public class VisionLab extends Activity {
             }
             ArrayList<Tile> accepted=new ArrayList<>();String result="Completed offline sequence.";
             long totalStart=System.nanoTime();StringBuilder report=new StringBuilder("OFFLINE SEQUENCE • NOT LIVE\nOrder: unique visible filenames sorted lexicographically, no verified capture timestamps.\nPixels/yaw are estimated, not ground truth.\n");
-            report.append(String.format(Locale.US,"Warp %d×%d px | %s\n",target.width,target.height,target.measured?"nominal 80 px/m (unverified)":"unscaled"));
+            report.append(String.format(Locale.US,"Warp %d×%d px | %s | experimental exposure: %s\n",target.width,target.height,target.measured?"nominal 80 px/m (unverified)":"unscaled",experimental));
             int ordinal=0;for(NamedImage item:ordered){
                 if(Thread.currentThread().isInterrupted())return;
                 ordinal++;report.append("Frame ").append(ordinal).append(": ");
@@ -423,7 +441,7 @@ public class VisionLab extends Activity {
                     if(warped==null){result="Stopped: invalid ground transform.";break;}
                     RigidMotion.Pose pose=new RigidMotion.Pose(0,0,0);
                     if(!accepted.isEmpty()){
-                        Tile prior=accepted.get(accepted.size()-1);start=System.nanoTime();MotionQuality.Result m=matchBitmaps(prior.image,warped);report.append(String.format(Locale.US,"match %.2f ms | ",(System.nanoTime()-start)/1e6));
+                        Tile prior=accepted.get(accepted.size()-1);start=System.nanoTime();MotionQuality.Result m=matchBitmaps(prior.image,warped,experimental);report.append(String.format(Locale.US,"match %.2f ms | ",(System.nanoTime()-start)/1e6));
                         if(m==null){result="Stopped at an uncertain match; remaining frames not placed.";break;}
                         pose=prior.pose.compose(new RigidMotion.Pose(m.pose.x*4,m.pose.y*4,m.pose.yaw));
                         if(!poseWithinBounds(pose)){result="Stopped: mosaic bounds reached.";break;}

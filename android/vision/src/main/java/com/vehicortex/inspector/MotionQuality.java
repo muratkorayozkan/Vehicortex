@@ -6,7 +6,12 @@ final class MotionQuality {
         final RigidMotion.Pose pose;
         final double error,gap,inliers;
         final int regions;
-        Result(RigidMotion.Pose p,double e,double g,double i,int r){pose=p;error=e;gap=g;inliers=i;regions=r;}
+        final String method;final double gain,offset;
+        Result(RigidMotion.Pose p,double e,double g,double i,int r){this(p,e,g,i,r,"STANDARD",1,0);}
+        private Result(RigidMotion.Pose p,double e,double g,double i,int r,String method,double gain,double offset){
+            pose=p;error=e;gap=g;inliers=i;regions=r;this.method=method;this.gain=gain;this.offset=offset;
+        }
+        Result corrected(String method,double gain,double offset){return new Result(pose,error,gap,inliers,regions,method,gain,offset);}
     }
     private static final class Score {
         double error,inliers;int regions;
@@ -24,7 +29,8 @@ final class MotionQuality {
         double fineOffset=meanCenter(fineB,w*2,h*2)-meanCenter(fineA,w*2,h*2);
         if(Math.abs(offset)<12||Math.abs(offset)>45||Math.abs(offset-fineOffset)>3)return null;
         int correction=(int)Math.round(offset);
-        return estimateRaw(a,shift(b,correction),w,h,radius,fineA,shift(fineB,correction));
+        MotionQuality.Result corrected=estimateRaw(a,shift(b,correction),w,h,radius,fineA,shift(fineB,correction));
+        return corrected==null?null:corrected.corrected("OFFSET",1,-correction);
     }
     private static double meanCenter(int[] data,int w,int h){
         long sum=0;int n=0;for(int y=h/4;y<h-h/4;y++)for(int x=w/4;x<w-w/4;x++){sum+=data[y*w+x];n++;}
@@ -33,7 +39,7 @@ final class MotionQuality {
     private static int[] shift(int[] input,int offset){
         int[] out=input.clone();for(int i=0;i<out.length;i++)out[i]=Math.max(0,Math.min(255,out[i]-offset));return out;
     }
-    private static Result estimateRaw(int[] a,int[] b,int w,int h,int radius,int[] fineA,int[] fineB){
+    static Result estimateRaw(int[] a,int[] b,int w,int h,int radius,int[] fineA,int[] fineB){
         if(w<20||h<20||w>128||h>128||fineA==null||fineB==null||fineA.length!=4*w*h||fineB.length!=4*w*h)return null;
         RigidMotion.Match seed=RigidMotion.estimate(a,b,w,h,radius);
         if(seed==null)return null;

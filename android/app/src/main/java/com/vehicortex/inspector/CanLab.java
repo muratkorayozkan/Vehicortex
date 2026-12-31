@@ -28,6 +28,7 @@ public class CanLab extends Activity {
         replayButton=button(replayRow,"Replay log",v->{if(result!=null&&result.replay.size()>0){playback=new CanPlaybackDialog(this,result.replay);playback.show();}});
         replayCsv=button(replayRow,"OBD timeline CSV",v->saveTimeline());
         button(replayRow,"Compare logs",v->startActivity(new Intent(this,CanCompareLab.class)));
+        button(replayRow,"Repeat trials",v->startActivity(new Intent(this,CanRepeatLab.class)));
         filter=new EditText(this);filter.setSingleLine();filter.setHint("Filter bus or CAN ID (hex)");l.addView(filter);
         filter.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int a,int c,int f){}
