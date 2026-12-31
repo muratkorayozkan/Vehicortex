@@ -12,6 +12,8 @@ jobs:
   landscape-smoke:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      ANDROID_SERIAL: emulator-5554
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -31,12 +33,38 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          sdk_root="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          emulator_bin="$sdk_root/emulator/emulator"
+          adb_bin="$sdk_root/platform-tools/adb"
+          # setup-android installs emulator but does not guarantee its directory is on PATH.
+          test -x "$emulator_bin"
+          test -x "$adb_bin"
+          "$emulator_bin" -version
           test -e /dev/kvm
           sudo chmod a+rw /dev/kvm
+          "$emulator_bin" -accel-check
           echo no | avdmanager create avd --force -n vehicortex-api31 -k 'system-images;android-31;google_apis;x86_64'
-          nohup emulator -avd vehicortex-api31 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >"$RUNNER_TEMP/emulator.log" 2>&1 &
-          timeout 240 adb wait-for-device
-          timeout 240 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done'
+          "$adb_bin" start-server
+          nohup "$emulator_bin" -avd vehicortex-api31 -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect </dev/null >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          deadline=$((SECONDS + 420))
+          while (( SECONDS < deadline )); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "::error::Emulator exited before Android completed boot"
+              tail -150 "$RUNNER_TEMP/emulator.log" || true
+              exit 1
+            fi
+            if [[ "$(timeout 8 "$adb_bin" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
+              echo "API 31 emulator ready"
+              "$adb_bin" devices -l
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::Emulator boot timed out"
+          "$adb_bin" devices -l || true
+          tail -150 "$RUNNER_TEMP/emulator.log" || true
+          exit 1
       - name: Target-resolution activity and lifecycle smoke
         run: bash android/tests/emulator-smoke.sh
       - name: Emulator log on failure
