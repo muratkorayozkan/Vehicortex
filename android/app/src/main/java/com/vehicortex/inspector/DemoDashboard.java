@@ -20,7 +20,8 @@ public class DemoDashboard extends Activity {
     private SeekBar speed,rpm,steer,wheelbase,width,overhang,timeline;
     private Spinner gear;
     private Guidance view;
-    private Button play,record,replay,open,save,savePicker,profileSave,profileLoad,profileDelete,clear;
+    private Button play,record,replay,open,save,savePicker,profileSave,profileLoad,profileDelete,clear,historyButton;
+    private static final int MAX_ARCHIVED=8;
     private VehicleSession.Profile profile=VehicleSession.DEFAULT,shownProfile=profile,capturedProfile;
     private VehicleSession.Sample shown=VehicleSession.demo(0);
     private VehicleSession last;
@@ -74,6 +75,7 @@ public class DemoDashboard extends Activity {
         open=button(sessions,"Open CSV",v->openSession());
         replay=button(sessions,"Replay",v->toggleReplay());
         clear=button(sessions,"Clear last",v->confirmClear());
+        historyButton=button(sessions,"History",v->chooseHistory());
         sessionLabel=new TextView(this);settings.addView(sessionLabel);
         timeline=new SeekBar(this);timeline.setMax(1);timeline.setContentDescription("Offline session playback position");settings.addView(timeline);
         timeline.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
@@ -154,7 +156,7 @@ public class DemoDashboard extends Activity {
     }
     private void confirmRecord(){
         if(last==null){startRecord();return;}
-        new AlertDialog.Builder(this).setTitle("Record a new session?").setMessage("Stopping the recording replaces the last local session. Export it first if needed.").setNegativeButton("Cancel",null).setPositiveButton("Record",(d,w)->{startRecord();render();schedule();}).show();
+        new AlertDialog.Builder(this).setTitle("Record a new session?").setMessage("The previous session is archived locally. Up to eight earlier sessions are retained; export important sessions before the oldest is removed.").setNegativeButton("Cancel",null).setPositiveButton("Record",(d,w)->{startRecord();render();schedule();}).show();
     }
     private void startRecord(){
         if(mode==Mode.REPLAY||loading)return;
@@ -163,9 +165,49 @@ public class DemoDashboard extends Activity {
     }
     private void finishRecord(){
         if(capture==null)return;
-        last=new VehicleSession(capturedProfile,capture);capture=null;cursor=0;persistLast();schedule();
+        replaceSession(new VehicleSession(capturedProfile,capture),null);capture=null;cursor=0;schedule();
     }
-    private void persistLast(){prefs.edit().putString("last_session",last.csv()).apply();}
+    private List<String> archivedIds(){
+        List<String> ids=new ArrayList<>();
+        for(String id:prefs.getString("session_archive_index","").split(",")){
+            if(id.matches("[0-9a-f-]{36}")&&!ids.contains(id)&&prefs.contains("session_archive."+id)&&ids.size()<MAX_ARCHIVED)ids.add(id);
+        }
+        return ids;
+    }
+    /** One current slot + at most eight prior CSVs, using the existing strict session schema. */
+    private void replaceSession(VehicleSession next,String selectedId){
+        List<String> ids=archivedIds();SharedPreferences.Editor edit=prefs.edit();
+        if(selectedId!=null){ids.remove(selectedId);edit.remove("session_archive."+selectedId);}
+        if(last!=null){
+            String id=UUID.randomUUID().toString();ids.add(0,id);
+            edit.putString("session_archive."+id,last.csv()).putLong("session_date."+id,System.currentTimeMillis());
+        }
+        while(ids.size()>MAX_ARCHIVED){String id=ids.remove(ids.size()-1);edit.remove("session_archive."+id).remove("session_date."+id);}
+        if(selectedId!=null)edit.remove("session_date."+selectedId);
+        last=next;edit.putString("last_session",next.csv()).putString("session_archive_index",android.text.TextUtils.join(",",ids)).apply();
+    }
+    private void chooseHistory(){
+        if(capture!=null||loading)return;
+        List<String> ids=archivedIds();
+        if(ids.isEmpty()){message("No archived sessions");return;}
+        String[] labels=new String[ids.size()];for(int i=0;i<ids.size();i++){
+            long date=prefs.getLong("session_date."+ids.get(i),0);
+            labels[i]=(i+1)+" · "+java.text.DateFormat.getDateTimeInstance().format(new Date(date));
+        }
+        new AlertDialog.Builder(this).setTitle("Local session history").setItems(labels,(d,i)->{
+            String id=ids.get(i);
+            new AlertDialog.Builder(this).setTitle(labels[i]).setItems(new String[]{"Open for replay or export","Delete permanently"},(a,w)->{
+                if(w==0){try{
+                    VehicleSession selected=VehicleSession.read(new StringReader(prefs.getString("session_archive."+id,"")));
+                    stopPlayback();replaceSession(selected,id);mode=Mode.REPLAY;cursor=0;render();
+                }catch(Exception e){message("Invalid archived session");}}
+                else new AlertDialog.Builder(this).setTitle("Delete archived session?").setNegativeButton("Cancel",null).setPositiveButton("Delete",(c,b)->{
+                    List<String> remaining=archivedIds();remaining.remove(id);
+                    prefs.edit().remove("session_archive."+id).remove("session_date."+id).putString("session_archive_index",android.text.TextUtils.join(",",remaining)).apply();render();
+                }).show();
+            }).setNegativeButton("Cancel",null).show();
+        }).setNegativeButton("Cancel",null).show();
+    }
     private void confirmClear(){
         if(last==null||capture!=null||loading)return;
         new AlertDialog.Builder(this).setTitle("Clear the last local session?").setMessage("Exported CSV files are not deleted.").setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,w)->{
@@ -174,7 +216,7 @@ public class DemoDashboard extends Activity {
     }
     private void openSession(){
         if(capture!=null||loading)return;
-        if(last!=null){new AlertDialog.Builder(this).setTitle("Open another session?").setMessage("A successful import replaces the last local session. Export it first if needed.").setNegativeButton("Cancel",null).setPositiveButton("Open",(d,w)->pickSession()).show();return;}
+        if(last!=null){new AlertDialog.Builder(this).setTitle("Open another session?").setMessage("A valid import archives the previous session. Up to eight earlier sessions are retained.").setNegativeButton("Cancel",null).setPositiveButton("Open",(d,w)->pickSession()).show();return;}
         pickSession();
     }
     private void pickSession(){
@@ -195,7 +237,7 @@ public class DemoDashboard extends Activity {
             }catch(Exception e){error="Invalid or incompatible offline session";}
             final VehicleSession session=loaded;final String failure=error;
             runOnUiThread(()->{if(isFinishing()||isDestroyed())return;loading=false;stopPlayback();
-                if(session!=null){last=session;cursor=0;mode=Mode.REPLAY;persistLast();}else message(failure);
+                if(session!=null){replaceSession(session,null);cursor=0;mode=Mode.REPLAY;}else message(failure);
                 render();
             });
         },"offline-session-import").start();
@@ -257,7 +299,7 @@ public class DemoDashboard extends Activity {
         play.setText(mode==Mode.DEMO&&playing?"Pause demo":"Run demo");play.setEnabled(!loading);
         record.setText(rec?"Stop rec":"Record");record.setEnabled(!loading&&(rec||mode!=Mode.REPLAY));
         replay.setText(mode==Mode.REPLAY&&playing?"Pause replay":"Replay");replay.setEnabled(!rec&&!loading&&last!=null);
-        open.setEnabled(!rec&&!loading);clear.setEnabled(!rec&&!loading&&last!=null);
+        open.setEnabled(!rec&&!loading);historyButton.setEnabled(!rec&&!loading);clear.setEnabled(!rec&&!loading&&last!=null);
         savePicker.setEnabled(!rec&&!loading&&last!=null);if(save!=null)save.setEnabled(!rec&&!loading&&last!=null);
         timeline.setEnabled(!rec&&!loading&&last!=null);timeline.setMax(last==null?1:Math.max(1,last.duration()));timeline.setProgress((int)cursor);
         sessionLabel.setText(rec?"REC • "+capture.size()+" samples":loading?"Loading offline CSV…":last==null?"No local session":String.format(Locale.US,"Last session: %d samples • %.1f / %.1f s",last.samples.size(),cursor/1000.0,last.duration()/1000.0));

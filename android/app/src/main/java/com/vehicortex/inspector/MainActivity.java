@@ -77,7 +77,8 @@ public class MainActivity extends Activity {
         if(android.os.Build.VERSION.SDK_INT>=29)addButton(reports,"Downloads",v->{if(!report.isEmpty())ReportFiles.downloads(this,"Vehicortex-hardware",".json","application/json",report);});
         reportPanel.addView(reports);
         LinearLayout safeRow=new LinearLayout(this);
-        addButton(safeRow,"Technical summary",v->exportTechnicalSummary());
+        addButton(safeRow,"Technical summary",v->exportTechnicalSummary(false));
+        addButton(safeRow,"Diagnostic bundle",v->exportTechnicalSummary(true));
         reportPanel.addView(safeRow);
         output = new TextView(this);output.setTextIsSelectable(true);output.setTextSize(13);output.setPadding(dp(6),dp(6),dp(6),dp(6));
         ScrollView scroll = new ScrollView(this);scroll.setBackgroundColor(0xff132332);scroll.addView(output);
@@ -125,7 +126,7 @@ public class MainActivity extends Activity {
         else if(request==82)technicalExport="";
     }
     /** Deliberately allowlist technical fields. The original hardware report remains local and separate. */
-    private void exportTechnicalSummary(){
+    private void exportTechnicalSummary(boolean bundle){
         if(report.isEmpty()){Toast.makeText(this,"Refresh hardware report first",Toast.LENGTH_LONG).show();return;}
         try{JSONObject raw=new JSONObject(report),safe=new JSONObject();
             if(raw.has("error"))throw new JSONException("Report unavailable");
@@ -135,11 +136,35 @@ public class MainActivity extends Activity {
             }
             JSONArray camera=raw.optJSONArray("camera2"),usb=raw.optJSONArray("usb");
             safe.put("camera2_count",camera==null?0:camera.length());safe.put("usb_count",usb==null?0:usb.length());
-            String payload=safe.toString(2);
+            JSONObject result=safe;
+            if(bundle){
+                result=new JSONObject();result.put("schema_version",1);result.put("scope","local_privacy_reduced_diagnostic_bundle");
+                result.put("hardware",safe);
+                JSONObject appInfo=new JSONObject();
+                appInfo.put("version",getPackageManager().getPackageInfo(getPackageName(),0).versionName);
+                appInfo.put("live_can_verified",false);appInfo.put("vision_physical_calibration_verified",false);
+                result.put("inspector",appInfo);
+                android.content.SharedPreferences sessions=getSharedPreferences("offline_dashboard_v1",MODE_PRIVATE);
+                JSONObject offline=new JSONObject();offline.put("kind","offline_only");
+                int archives=0;for(String id:sessions.getString("session_archive_index","").split(",")){
+                    if(id.matches("[0-9a-f-]{36}")&&sessions.contains("session_archive."+id))archives++;
+                }
+                offline.put("archived_count",Math.min(8,archives));
+                try{
+                    String last=sessions.getString("last_session","");
+                    if(!last.isEmpty()){
+                        VehicleSession session=VehicleSession.read(new java.io.StringReader(last));
+                        offline.put("sample_count",session.samples.size());offline.put("duration_ms",session.duration());
+                    }
+                }catch(Exception ignored){offline.put("session_status","invalid_or_unavailable");}
+                result.put("offline_sessions",offline);
+            }
+            String payload=result.toString(2);
+            String stem=bundle?"Vehicortex-diagnostic-bundle":"Vehicortex-technical-summary";
             String[] options=Build.VERSION.SDK_INT>=29?new String[]{"Save JSON","Save to Downloads"}:new String[]{"Save JSON"};
-            new android.app.AlertDialog.Builder(this).setTitle("Technical summary (no device model)").setItems(options,(d,w)->{
-                if(w==1)ReportFiles.downloads(this,"Vehicortex-technical-summary",".json","application/json",payload);
-                else{technicalExport=payload;ReportFiles.choose(this,82,"Vehicortex-technical-summary.json","application/json");}
+            new android.app.AlertDialog.Builder(this).setTitle(bundle?"Diagnostic bundle (no raw signals/images)":"Technical summary (no device model)").setItems(options,(d,w)->{
+                if(w==1)ReportFiles.downloads(this,stem,".json","application/json",payload);
+                else{technicalExport=payload;ReportFiles.choose(this,82,stem+".json","application/json");}
             }).setNegativeButton("Cancel",null).show();
         }catch(Exception e){Toast.makeText(this,"Technical summary unavailable",Toast.LENGTH_LONG).show();}
     }

@@ -127,3 +127,10 @@ ESP32 BLE/GATT communication is explicitly deferred. Live CAN/OBD acquisition, v
 - [ ] Inspector bench: real upright measured photo, four corners and 3–12 independent interior checkpoints; compare per-point RMS/max against independently measured references, reject duplicates and invalid input, export report; compare raw-lens/corrected runs separately.
 - [ ] Inspector technical summary: picker and Downloads, verify allowlisted Android/API/display/density/graphics/counts and absence of manufacturer/model, package names, USB IDs or raw frames; full local hardware report unaffected.
 - [ ] Shared state: live transport remains unavailable; test actual source precedence and freshness only after verified hardware inputs. No actuation.
+
+
+### Next development package — 0.4.0-dev Launcher / 0.10.0-dev Inspector
+
+- [ ] Build/lint and host regressions in GitHub Actions; see release notes and Actions results for verified counts.
+- [ ] API 31 emulator 1024×600 activity launch/background/reopen smoke (not a physical-device or camera test).
+- [ ] On Android 12/API 31: validate scenario play/pause/reset and demo/live isolation, dashboard card count/swap/reset persistence, provenance and media source selection; validate session archive/open/delete/retention, synthetic age mask and stress report. Real captures, OEM reverse integration and vehicle signals remain unverified.

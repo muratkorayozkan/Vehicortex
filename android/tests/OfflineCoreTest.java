@@ -262,6 +262,19 @@ public final class OfflineCoreTest {
         expect(bench.frames.size()==5,"synthetic ordered sequence placed all five frames");
         expect(bench.maxErrorPx<=4&&bench.maxYawError<=1.5,"synthetic cumulative pose drift within test bounds");
         System.out.printf(java.util.Locale.US,"Synthetic sequence max position error %.2f px, yaw error %.2f°, %d/5 placed%n",bench.maxErrorPx,bench.maxYawError,bench.frames.size());
+        HistoryCoverage.Footprint expired=new HistoryCoverage.Footprint(40,40,new RigidMotion.Pose(0,0,0),0);
+        HistoryCoverage.Footprint valid=new HistoryCoverage.Footprint(40,40,new RigidMotion.Pose(60,0,0),2000);
+        HistoryCoverage.Footprint future=new HistoryCoverage.Footprint(40,40,new RigidMotion.Pose(120,0,0),5000);
+        HistoryCoverage.Result timedCoverage=HistoryCoverage.measureAt(Arrays.asList(expired,valid,future,one),3000,1000);
+        expect(!timedCoverage.includes(0)&&timedCoverage.includes(1)&&!timedCoverage.includes(2)&&!timedCoverage.includes(3),"time mask excludes expired, future and unknown timestamps");
+        expect(timedCoverage.ownerAt(0,0)==0&&timedCoverage.ownerAt(60,0)==2&&timedCoverage.ownerAt(120,0)==0,"unknown age never creates coverage");
+        expect(VehicleSession.demo(9000).speed.equals(com.vehicortex.vehicle.VehicleReplay.at(9000).value(VehicleState.Signal.SPEED)),"shared synthetic speed");
+        String stress=VisionStress.run();
+        System.out.println(stress);
+        expect(stress.contains("clean fractional")&&stress.contains("half occluded")&&stress.contains("unrelated noise"),"synthetic challenge matrix");
+        expect(stress.substring(stress.indexOf("brightness +32 ["),stress.indexOf("noise +/-15 [")).contains("verified: ACCEPT"),"bounded illumination offset recovery");
+        expect(stress.substring(stress.indexOf("half occluded ["),stress.indexOf("flat [")).contains("verified: REJECT"),"occlusion remains rejected");
+        expect(stress.contains("flat [adversarial/reject preferred]")&&stress.substring(stress.indexOf("flat ["),stress.indexOf("unrelated noise [")).contains("verified: REJECT"),"flat challenge rejects");
         System.out.println("PASS: "+checks+" offline core checks");
     }
 }

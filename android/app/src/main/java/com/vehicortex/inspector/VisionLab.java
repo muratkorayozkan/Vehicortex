@@ -23,6 +23,8 @@ public class VisionLab extends Activity {
     private final float[] points=new float[8];
     private int corners;
     private boolean showHistory,showCoverage,busy,synthetic;
+    private boolean timeMask;
+    private static final long DEMO_MAX_AGE_MS=2000;
     private HistoryCoverage.Result coverage;
     private boolean checkMode;
     private float[] checkQuad;
@@ -38,8 +40,9 @@ public class VisionLab extends Activity {
     private final ArrayList<Tile> tiles=new ArrayList<>();
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private static final class Tile {
-        final Bitmap image;final RigidMotion.Pose pose;final boolean measured;final VisionProfile.Ground ground;
-        Tile(Bitmap b,RigidMotion.Pose p,boolean measured,VisionProfile.Ground ground){image=b;pose=p;this.measured=measured;this.ground=ground;}
+        final Bitmap image;final RigidMotion.Pose pose;final boolean measured;final VisionProfile.Ground ground;final long captureMs;
+        Tile(Bitmap b,RigidMotion.Pose p,boolean measured,VisionProfile.Ground ground){this(b,p,measured,ground,-1);}
+        Tile(Bitmap b,RigidMotion.Pose p,boolean measured,VisionProfile.Ground ground,long captureMs){image=b;pose=p;this.measured=measured;this.ground=ground;this.captureMs=captureMs;}
     }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
@@ -59,13 +62,18 @@ public class VisionLab extends Activity {
         LinearLayout pose=new LinearLayout(this);controlsPanel.addView(pose);
         x=field(pose,"X pixels","0");y=field(pose,"Y pixels","0");angle=field(pose,"Yaw °","0");
         LinearLayout match=new LinearLayout(this);controlsPanel.addView(match);
-        estimate=button(match,"Match pose",v->estimate());add=button(match,"Add tile",v->add());button(match,"Clear history",v->{tiles.clear();coverage=null;showHistory=false;showCoverage=false;refresh();message.setText("History cleared.");});
+        estimate=button(match,"Match pose",v->estimate());add=button(match,"Add tile",v->add());button(match,"Clear history",v->{tiles.clear();coverage=null;timeMask=false;showHistory=false;showCoverage=false;refresh();message.setText("History cleared.");});
         LinearLayout exports=new LinearLayout(this);controlsPanel.addView(exports);
         button(exports,"Current / history",v->{showHistory=!showHistory;refresh();});
         button(exports,"Stitch sequence",v->pickSequence());
         LinearLayout inspection=new LinearLayout(this);controlsPanel.addView(inspection);
-        coverageButton=button(inspection,"Coverage mask",v->{showHistory=true;showCoverage=!showCoverage;refresh();});
+        coverageButton=button(inspection,"Coverage mask",v->{showHistory=true;showCoverage=!showCoverage;timeMask=false;coverage=null;refresh();});
         button(inspection,"Demo sequence",v->demoSequence());
+        button(inspection,"Time mask",v->{
+            if(!hasTimeline()){message.setText("Capture times unknown. Run the synthetic sequence to test timed coverage.");return;}
+            timeMask=!timeMask;coverage=null;showHistory=true;showCoverage=true;refresh();
+        });
+        LinearLayout stressRow=new LinearLayout(this);controlsPanel.addView(stressRow);button(stressRow,"Vision stress test",v->stressTest());
         LinearLayout checkRow=new LinearLayout(this);controlsPanel.addView(checkRow);
         button(checkRow,"Ground check",v->startGroundCheck());button(checkRow,"Check result",v->finishGroundCheck());
         reportButton=button(inspection,"Vision report",v->reportFiles());
@@ -125,13 +133,17 @@ public class VisionLab extends Activity {
         coverageButton.setText(showCoverage?"History images":"Coverage mask");
         String size=spec==null?"":(" • "+spec.width+"×"+spec.height+(spec.measured?" • 80 px/m (user-measured rectangle)":" • unscaled"));
         HistoryCoverage.Result mask=historyCoverage();
-        legend.setText(showHistory&&mask!=null?String.format(Locale.US,"%s • %d tiles\nFootprint %.0f%% • unknown %.0f%%",showCoverage?"MASK: teal latest, amber old":"HISTORY: dimmer=older",tiles.size(),mask.percent(mask.latest+mask.older),mask.percent(mask.unknown)):"Current offline warp"+size);
+        legend.setText(showHistory&&mask!=null?String.format(Locale.US,"%s • %d tiles\nFootprint %.0f%% • unknown %.0f%%",timeMask&&hasTimeline()?"TIMED MASK: synthetic 2 s window":showCoverage?"MASK: teal latest, amber old • age unknown":"HISTORY: dimmer=older • age unknown",tiles.size(),mask.percent(mask.latest+mask.older),mask.percent(mask.unknown)):"Current offline warp"+size);
         source.invalidate();map.invalidate();
     }
     private void invalidateWarp(){bev=null;spec=null;activeGround=null;showHistory=false;checkMode=false;checkpoints.clear();checkQuad=null;}
+    private boolean hasTimeline(){
+        if(tiles.isEmpty())return false;
+        long prev=-1;for(Tile t:tiles){if(t.captureMs<0||t.captureMs<prev)return false;prev=t.captureMs;}return true;
+    }
     private HistoryCoverage.Result historyCoverage(){
         if(tiles.isEmpty())return null;
-        if(coverage==null){ArrayList<HistoryCoverage.Footprint> list=new ArrayList<>();for(Tile t:tiles)list.add(new HistoryCoverage.Footprint(t.image.getWidth(),t.image.getHeight(),t.pose));coverage=HistoryCoverage.measure(list);}
+        if(coverage==null){ArrayList<HistoryCoverage.Footprint> list=new ArrayList<>();for(Tile t:tiles)list.add(new HistoryCoverage.Footprint(t.image.getWidth(),t.image.getHeight(),t.pose,t.captureMs));coverage=timeMask&&hasTimeline()?HistoryCoverage.measureAt(list,tiles.get(tiles.size()-1).captureMs,DEMO_MAX_AGE_MS):HistoryCoverage.measure(list);}
         return coverage;
     }
     private void setBusy(boolean busy,String status){this.busy=busy;message.setText(status);refresh();}
@@ -312,7 +324,7 @@ public class VisionLab extends Activity {
             double px=Double.parseDouble(x.getText().toString()),py=Double.parseDouble(y.getText().toString()),deg=Double.parseDouble(angle.getText().toString());
             RigidMotion.Pose place=new RigidMotion.Pose(px,py,deg);if(!poseWithinBounds(place))throw new IllegalArgumentException();
             if(tiles.size()==MAX_TILES)tiles.remove(0);
-            tiles.add(new Tile(bev,place,spec.measured,activeGround));coverage=null;showHistory=true;
+            tiles.add(new Tile(bev,place,spec.measured,activeGround));timeMask=false;coverage=null;showHistory=true;
             message.setText("Offline history only • "+tiles.size()+"/"+MAX_TILES+" tiles • not current surroundings.");refresh();
         }catch(Exception e){message.setText("Offsets: X/Y within ±2000 pixels, yaw within ±360°.");}
     }
@@ -328,7 +340,7 @@ public class VisionLab extends Activity {
         checkMode=false;checkpoints.clear();checkQuad=null;
         int[] ref=RigidMotion.texture(96,96);Bitmap before=demoBitmap(ref);
         Bitmap after=demoBitmap(RigidMotion.syntheticView(ref,96,96,new RigidMotion.Pose(6,-4,6)));
-        tiles.clear();coverage=null;tiles.add(new Tile(before,new RigidMotion.Pose(0,0,0),false,null));photo=after;bev=after;corners=0;spec=GroundPlane.output(0,0);synthetic=true;activeGround=null;lastReport=null;
+        tiles.clear();coverage=null;timeMask=false;tiles.add(new Tile(before,new RigidMotion.Pose(0,0,0),false,null));photo=after;bev=after;corners=0;spec=GroundPlane.output(0,0);synthetic=true;activeGround=null;lastReport=null;
         x.setText("0");y.setText("0");angle.setText("0");widthM.setText("0");depthM.setText("0");showHistory=false;showCoverage=false;
         message.setText("SYNTHETIC reference pair • expected pose +24 px, −16 px, +6°. Press Match pose.");refresh();
     }
@@ -336,14 +348,25 @@ public class VisionLab extends Activity {
         checkMode=false;checkpoints.clear();checkQuad=null;
         setBusy(true,"Running five-frame synthetic motion benchmark…");worker.execute(()->{
             VisionBenchmark.Result result;ArrayList<Tile> frames=new ArrayList<>();
-            try{result=VisionBenchmark.run();for(VisionBenchmark.Frame f:result.frames)frames.add(new Tile(grayBitmap(f.fine,VisionBenchmark.FINE),f.estimated,false,null));}
+            try{result=VisionBenchmark.run();for(VisionBenchmark.Frame f:result.frames)frames.add(new Tile(grayBitmap(f.fine,VisionBenchmark.FINE),f.estimated,false,null,frames.size()*1000L));}
             catch(RuntimeException e){for(Tile t:frames)t.image.recycle();runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())setBusy(false,"Synthetic benchmark failed. Previous history preserved.");});return;}
             runOnUiThread(()->{if(isFinishing()||isDestroyed()){for(Tile t:frames)t.image.recycle();return;}
-                tiles.clear();tiles.addAll(frames);coverage=null;Tile finalTile=frames.get(frames.size()-1);photo=finalTile.image;bev=photo;
+                tiles.clear();tiles.addAll(frames);coverage=null;timeMask=false;Tile finalTile=frames.get(frames.size()-1);photo=finalTile.image;bev=photo;
                 spec=GroundPlane.output(0,0);synthetic=true;activeGround=null;corners=0;showHistory=true;showCoverage=false;
                 x.setText(String.format(Locale.US,"%.1f",finalTile.pose.x));y.setText(String.format(Locale.US,"%.1f",finalTile.pose.y));angle.setText(String.format(Locale.US,"%.1f",finalTile.pose.yaw));widthM.setText("0");depthM.setText("0");
                 long bytes=0;for(Tile t:frames)bytes+=t.image.getAllocationByteCount();lastReport=result.report+String.format(Locale.US,"Retained tile bitmap allocation: %d bytes (not total process memory)%n",bytes);
                 setBusy(false,String.format(Locale.US,"SYNTHETIC %d/5 placed • max drift %.2f px / %.2f° • report available",frames.size(),result.maxErrorPx,result.maxYawError));
+            });
+        });
+    }
+    private void stressTest(){
+        setBusy(true,"Running synthetic registration stress tests…");
+        worker.execute(()->{
+            String result;try{result=VisionStress.run();}catch(RuntimeException e){result=null;}
+            final String report=result;
+            runOnUiThread(()->{if(isFinishing()||isDestroyed())return;if(report==null){setBusy(false,"Stress test failed. Previous history preserved.");return;}
+                lastReport=report;setBusy(false,"Synthetic stress report ready. Existing image history unchanged.");
+                new AlertDialog.Builder(this).setTitle("Synthetic vision stress test").setMessage(report).setPositiveButton("OK",null).show();
             });
         });
     }
@@ -417,7 +440,7 @@ public class VisionLab extends Activity {
                 if(isFinishing()||isDestroyed()){for(Tile t:accepted)t.image.recycle();return;}
                 lastReport=finishedReport;
                 if(accepted.isEmpty()){setBusy(false,summary+" Prior history preserved.");return;}
-                tiles.clear();tiles.addAll(accepted);coverage=null;spec=target;activeGround=ground;bev=accepted.get(accepted.size()-1).image;showHistory=true;showCoverage=false;
+                tiles.clear();tiles.addAll(accepted);coverage=null;timeMask=false;spec=target;activeGround=ground;bev=accepted.get(accepted.size()-1).image;showHistory=true;showCoverage=false;
                 RigidMotion.Pose pose=accepted.get(accepted.size()-1).pose;
                 x.setText(String.format(Locale.US,"%.1f",pose.x));y.setText(String.format(Locale.US,"%.1f",pose.y));angle.setText(String.format(Locale.US,"%.1f",pose.yaw));
                 setBusy(false,String.format(Locale.US,"%s %d/%d placed • %.0f ms • HISTORY ONLY.",summary,accepted.size(),ordered.size(),elapsed));
@@ -484,7 +507,7 @@ public class VisionLab extends Activity {
         float extent=(float)(mask.side/2);mapPaint.setColor(0xff4c6271);mapPaint.setStyle(Paint.Style.STROKE);mapPaint.setStrokeWidth(1/scale);
         c.drawRect((float)mask.centerX-extent,(float)mask.centerY-extent,(float)mask.centerX+extent,(float)mask.centerY+extent,mapPaint);mapPaint.setStyle(Paint.Style.FILL);
         for(int i=0;i<tiles.size();i++){
-            Tile t=tiles.get(i);boolean latest=i==tiles.size()-1;
+            Tile t=tiles.get(i);if(!mask.includes(i))continue;boolean latest=i==tiles.size()-1;
             float tw=t.image.getWidth()/2f,th=t.image.getHeight()/2f;tileRect.set(-tw,-th,tw,th);
             c.save();c.translate((float)t.pose.x,(float)t.pose.y);c.rotate((float)t.pose.yaw);
             if(showCoverage){mapPaint.setColor(latest?0xff00bba0:0xffaa7736);c.drawRect(tileRect,mapPaint);}
@@ -497,7 +520,7 @@ public class VisionLab extends Activity {
             mapPaint.setColor(latest?0xff00ebbc:0xffffb900);mapPaint.setStyle(Paint.Style.STROKE);mapPaint.setStrokeWidth(2/scale);c.drawRect(tileRect,mapPaint);mapPaint.setStyle(Paint.Style.FILL);c.restore();
         }
         c.restore();mapPaint.setColor(0xfff7d58a);mapPaint.setTextSize(export?26:dp(11));c.drawText(export?"HISTORY ONLY • NOT LIVE":"NOT LIVE",8,export?33:dp(16),mapPaint);
-        if(export){mapPaint.setColor(0xff101c26);c.drawRect(0,h-36,w,h,mapPaint);mapPaint.setColor(0xfff7d58a);mapPaint.setTextSize(20);c.drawText(String.format(Locale.US,"%s | latest %.0f%% • older %.0f%% • unknown %.0f%%",showCoverage?"FOOTPRINT MASK (teal/latest, amber/older)":"FITTED FOOTPRINTS",mask.percent(mask.latest),mask.percent(mask.older),mask.percent(mask.unknown)),8,h-12,mapPaint);}
+        if(export){mapPaint.setColor(0xff101c26);c.drawRect(0,h-36,w,h,mapPaint);mapPaint.setColor(0xfff7d58a);mapPaint.setTextSize(20);c.drawText(String.format(Locale.US,"%s | latest %.0f%% • older %.0f%% • unknown %.0f%%",timeMask&&hasTimeline()?"SYNTHETIC 2s AGE MASK":showCoverage?"FOOTPRINT MASK (age unknown)":"FITTED FOOTPRINTS",mask.percent(mask.latest),mask.percent(mask.older),mask.percent(mask.unknown)),8,h-12,mapPaint);}
     }
     private class MapView extends View{
         MapView(){super(VisionLab.this);}

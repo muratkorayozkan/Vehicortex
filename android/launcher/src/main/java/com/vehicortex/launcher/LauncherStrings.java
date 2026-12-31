@@ -48,7 +48,9 @@ final class LauncherStrings {
             {"Vehicle status schematic","Araç durum çizimi"},{"gauge","göstergesi"},{"Trip statistics","Yolculuk istatistikleri"},{"Export summary CSV","Özet CSV dışa aktar"},
             {"Export unavailable","Dışa aktarma kullanılamıyor"},{"Export saved","Dışa aktarma kaydedildi"},{"Export failed","Dışa aktarma başarısız"},{"No structured journeys yet","Henüz sayısal yolculuk kaydı yok"},
             {"Legacy summary","Eski özet"},{"Destination too long","Hedef çok uzun"},{"Display scale","Görünüm ölçeği"},{"Compact","Kompakt"},{"Standard","Standart"},{"Large","Büyük"},
-            {"avg","ort."},{"max","maks."},{"fixes","ölçüm"},{"min","dk"},{"Status","Durum"}
+            {"PARKED SCENARIO — NOT LIVE","PARK SENARYOSU — CANLI DEĞİL"},{"Synthetic signals only. Never sent to the vehicle.","Yalnızca sentetik sinyaller. Araca gönderilmez."},
+            {"Replay scenario","Senaryoyu oynat"},{"Pause scenario","Senaryoyu duraklat"},{"Reset scenario","Senaryoyu sıfırla"},{"Dashboard cards","Gösterge kartları"},{"Reset dashboard cards","Gösterge kartlarını sıfırla"},{"Media source","Medya kaynağı"},
+            {"Journey period","Yolculuk dönemi"},{"Last 7 days","Son 7 gün"},{"Last 30 days","Son 30 gün"},{"All journeys","Tüm yolculuklar"},{"Recent journey distances","Son yolculuk mesafeleri"},{"Export summary CSV (all)","Özet CSV dışa aktar (tümü)"},{"REPORTED","Bildirilen"},{"ESTIMATED","Tahmin"},{"SYNTHETIC","Sentetik"},{"avg","ort."},{"max","maks."},{"fixes","ölçüm"},{"min","dk"},{"Status","Durum"}
         };
         for(String[] p:pairs)TR.put(p[0],p[1]);
     }

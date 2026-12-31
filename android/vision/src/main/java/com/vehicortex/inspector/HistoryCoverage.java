@@ -10,12 +10,14 @@ final class HistoryCoverage {
         final int width,height;
         final RigidMotion.Pose pose;
         final double c,s;
-        Footprint(int width,int height,RigidMotion.Pose pose){
-            if(width<1||height<1||width>GroundPlane.MAX_SIDE||height>GroundPlane.MAX_SIDE||pose==null||
+        final long captureMs;
+        Footprint(int width,int height,RigidMotion.Pose pose){this(width,height,pose,-1);}
+        Footprint(int width,int height,RigidMotion.Pose pose,long captureMs){
+            if(captureMs< -1||width<1||height<1||width>GroundPlane.MAX_SIDE||height>GroundPlane.MAX_SIDE||pose==null||
                     !GroundPlane.finite(pose.x)||!GroundPlane.finite(pose.y)||!GroundPlane.finite(pose.yaw)||
                     Math.abs(pose.x)>2000||Math.abs(pose.y)>2000||Math.abs(pose.yaw)>360)
                 throw new IllegalArgumentException("Invalid history footprint");
-            this.width=width;this.height=height;this.pose=pose;
+            this.width=width;this.height=height;this.pose=pose;this.captureMs=captureMs;
             c=Math.cos(Math.toRadians(pose.yaw));s=Math.sin(Math.toRadians(pose.yaw));
         }
         boolean contains(double x,double y){
@@ -26,9 +28,10 @@ final class HistoryCoverage {
     static final class Result {
         final double centerX,centerY,side;
         final int latest,older,unknown;
+        final long referenceMs,maxAgeMs;
         private final List<Footprint> tiles;
-        Result(List<Footprint> tiles,double x,double y,double side){
-            this.tiles=tiles;centerX=x;centerY=y;this.side=side;
+        Result(List<Footprint> tiles,double x,double y,double side,long referenceMs,long maxAgeMs){
+            this.tiles=tiles;centerX=x;centerY=y;this.side=side;this.referenceMs=referenceMs;this.maxAgeMs=maxAgeMs;
             int a=0,b=0,u=0;
             for(int iy=0;iy<GRID;iy++)for(int ix=0;ix<GRID;ix++){
                 int owner=ownerAt(x+((ix+.5)/GRID-.5)*side,y+((iy+.5)/GRID-.5)*side);
@@ -37,13 +40,24 @@ final class HistoryCoverage {
             latest=a;older=b;unknown=u;
         }
         /** One-based tile index, zero for unknown; newest observation wins. */
+        boolean includes(int i){
+            if(referenceMs<0)return true;
+            long time=tiles.get(i).captureMs;
+            return time>=0&&time<=referenceMs&&referenceMs-time<=maxAgeMs;
+        }
         int ownerAt(double x,double y){
-            for(int i=tiles.size()-1;i>=0;i--)if(tiles.get(i).contains(x,y))return i+1;
+            for(int i=tiles.size()-1;i>=0;i--)if(includes(i)&&tiles.get(i).contains(x,y))return i+1;
             return 0;
         }
         double percent(int cells){return 100.0*cells/(GRID*GRID);}
     }
-    static Result measure(List<Footprint> tiles){
+    static Result measure(List<Footprint> tiles){return measure(tiles,-1,-1);}
+    /** Explicit time domain: exclude unknown, future and expired captures. Never infer from file order. */
+    static Result measureAt(List<Footprint> tiles,long referenceMs,long maxAgeMs){
+        if(referenceMs<0||maxAgeMs<0)throw new IllegalArgumentException("Invalid coverage clock");
+        return measure(tiles,referenceMs,maxAgeMs);
+    }
+    private static Result measure(List<Footprint> tiles,long referenceMs,long maxAgeMs){
         if(tiles==null||tiles.isEmpty()||tiles.size()>12)throw new IllegalArgumentException("Expected 1–12 tiles");
         List<Footprint> copy=new ArrayList<>(tiles);
         double left=Double.POSITIVE_INFINITY,top=left,right=Double.NEGATIVE_INFINITY,bottom=right;
@@ -53,6 +67,6 @@ final class HistoryCoverage {
             left=Math.min(left,tile.pose.x-hw);right=Math.max(right,tile.pose.x+hw);
             top=Math.min(top,tile.pose.y-hh);bottom=Math.max(bottom,tile.pose.y+hh);
         }
-        return new Result(copy,(left+right)/2,(top+bottom)/2,Math.max(right-left,bottom-top)+48);
+        return new Result(copy,(left+right)/2,(top+bottom)/2,Math.max(right-left,bottom-top)+48,referenceMs,maxAgeMs);
     }
 }

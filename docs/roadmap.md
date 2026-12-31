@@ -76,3 +76,10 @@ Prioritize Phase 1 and Phase 2 work while the vehicle is unavailable. Actual cam
 
 - Added shared source-aware vehicle state, strict demo/live isolation, Turkish/English Launcher vocabulary, scale/colors, per-signal schematic, saved map searches, structured GPS journey totals and CSV.
 - Added measured independent ground reference check (3–12 points) and privacy-reduced technical JSON report to Inspector. Real camera holdout measurements, actual route maneuver integration, full unified diagnostic bundle, timestamped historical-image age and local assistant remain open. Both development builds passed CI (Launcher 57 and Inspector 160 host checks). Validate newest APKs at 1024×600 and Android 12/API 31 bench before OEM trials.
+
+
+### Launcher 0.4.0-dev / Inspector 0.10.0-dev source changes
+
+- Shared deterministic synthetic scenario, source-quality categories, explicit source invalidation, and immediate state-update notifications. Launcher dedicated scenario playback, two/four dashboard cards, swap/reset, preferred media-session selection, journey date filtering and distance chart; Inspector reuses the scenario without confusing synthetic front-wheel angle with measured steering-wheel angle.
+- Inspector bounded eight-session archive, synthetic-time coverage window (excludes unknown, future, expired observations), six-case registration stress report, bounded illumination fallback and privacy-reduced diagnostic bundle; actual image capture times still unknown. Added API 31 emulator CI smoke at 1024×600 for launch/background/return; actual device tests remain separate.
+- Still open without hardware: local assistant command UI, full Inspector localization and preferences, navigation provider contract, further widget layout choices, full intrinsic calibration solver and alternative registration algorithms. Actual camera calibration, timestamp verification, CAN/OEM integration and runtime performance remain hardware-gated.

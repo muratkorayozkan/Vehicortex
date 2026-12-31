@@ -27,9 +27,9 @@ Development and diagnostic laboratory for exploring hardware, validating vehicle
 - Hardware discovery, device reports and local vendor APK/report export.
 - Camera discovery, foreground camera viewer and diagnostics.
 - Offline classic CAN log analysis and standard OBD-II response candidates.
-- Simulated vehicle telemetry, timestamped CSV recording/replay and local geometry profiles.
+- Simulated vehicle telemetry, timestamped CSV recording/replay, bounded local session history and local geometry profiles.
 - Experimental lens correction, ground-plane perspective transformation and reusable calibration profiles.
-- Bounded rigid-motion matching, historical image mosaics with coverage masks, synthetic sequence benchmarks and offline vision reports.
+- Bounded rigid-motion matching, historical image mosaics with coverage masks, synthetic sequence and stress benchmarks, age-window experiments on synthetic timestamps, and offline vision reports.
 - BLE discovery and future vehicle transport integration; ESP32 integration currently deferred.
 
 [Inspector build and module guide](android/README.md) · [Inspector releases](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.9.0-dev-52967949726-1)
@@ -38,11 +38,11 @@ Development and diagnostic laboratory for exploring hardware, validating vehicle
 
 Standalone, user-selectable Android launcher designed for widescreen vehicle displays, with a responsive layout targeting 1024 × 600.
 
-- Digital speed and RPM gauges, vehicle status schematic and four configurable instrumentation cards.
+- Digital speed and RPM gauges, vehicle status schematic and two or four configurable instrumentation cards.
 - Typed model for 31 vehicle signals, including engine, fuel, temperature, battery, steering, reversing, lighting, openings, tyre and parking data. Unavailable or stale live data is shown as unknown.
-- Isolated parked visual demonstration of headlights, indicators, brake/reverse lamps, doors and trunk. Passive live status is intended to update during travel once the signals are verified; no vehicle control commands are implemented.
+- Isolated parked visual demonstration and shared synthetic scenario playback of headlights, indicators, brake/reverse lamps, doors and trunk. Passive live status is intended to update during travel once the signals are verified; no vehicle control commands are implemented.
 - Optional, explicitly labeled GPS speed and foreground-only journey summaries stored locally.
-- Compatible Android media session metadata, album art, playback controls and media volume.
+- Compatible Android media session metadata, album art, playback controls, preferred media-source selection and media volume.
 - Wi-Fi/network, Bluetooth and GPS status; light, dark and time-based automatic themes.
 - Configurable app shortcuts, searchable application drawer, Android widget hosting, clock/screen saver, and shortcuts to navigation, radio, camera, Inspector and Local Assistant.
 

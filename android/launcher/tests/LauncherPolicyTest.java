@@ -1,5 +1,6 @@
 package com.vehicortex.launcher;
 import com.vehicortex.vehicle.VehicleState;
+import com.vehicortex.vehicle.VehicleReplay;
 
 public final class LauncherPolicyTest {
     private static int count;
@@ -68,6 +69,31 @@ public final class LauncherPolicyTest {
         check(!LauncherStrings.turkish("en",new java.util.Locale("tr","TR")),"English overrides");
         check(LauncherStrings.get("Headlights",true).equals("Farlar"),"light translation");
         check(LauncherStrings.get("Headlights",false).equals("Headlights"),"English label");
+        VehicleState sourceState=new VehicleState();
+        int[] notifications={0};sourceState.setChangeListener(()->notifications[0]++);
+        check(sourceState.put(VehicleState.Signal.SPEED,30,VehicleState.Source.GPS,100),"valid GPS");
+        check(sourceState.read(VehicleState.Signal.SPEED,200).quality==VehicleState.Quality.ESTIMATED,"GPS estimate quality");
+        check(sourceState.put(VehicleState.Signal.SPEED,32,VehicleState.Source.CAN,200),"higher priority reported");
+        check(sourceState.invalidate(VehicleState.Signal.SPEED,VehicleState.Source.CAN,250),"source invalidation");
+        check(sourceState.read(VehicleState.Signal.SPEED,250).source==VehicleState.Source.GPS,"fallback on explicit invalid");
+        check(!sourceState.put(VehicleState.Signal.SPEED,32,VehicleState.Source.CAN,250),"same timestamp cannot revive invalid");
+        check(!sourceState.put(VehicleState.Signal.SPEED,32,VehicleState.Source.CAN,249),"older rejected");
+        check(sourceState.put(VehicleState.Signal.SPEED,33,VehicleState.Source.CAN,251),"newer valid sample");
+        check(notifications[0]==4,"only accepted updates notify");
+        VehicleState replayState=VehicleState.demo();
+        VehicleReplay.at(0).applyTo(replayState,1000);
+        check(replayState.active(VehicleState.Signal.TRUNK,1000),"stationary trunk demo");
+        check(replayState.read(VehicleState.Signal.SPEED,1000).quality==VehicleState.Quality.SYNTHETIC,"synthetic quality");
+        VehicleReplay.at(9000).applyTo(replayState,2000);
+        check(!replayState.active(VehicleState.Signal.REVERSE,2000),"forward phase");
+        VehicleReplay.at(10000).applyTo(replayState,3000);
+        check(replayState.active(VehicleState.Signal.LEFT_INDICATOR,3000),"synthetic moving left pulse");
+        check(replayState.read(VehicleState.Signal.TRUNK,3000)==null,"omitted data clears old value");
+        VehicleReplay.at(10500).applyTo(replayState,3500);
+        check(!replayState.active(VehicleState.Signal.LEFT_INDICATOR,3500),"synthetic pulse off");
+        check(replayState.read(VehicleState.Signal.RPM,3500)!=null,"rpm scenario");
+        check(replayState.read(VehicleState.Signal.STEERING,3500)==null,"front-wheel angle is not steering-wheel input");
+        try{VehicleReplay.at(1).applyTo(sourceState,1);check(false,"live replay must reject");}catch(IllegalArgumentException e){check(true,"live replay isolated");}
         System.out.println("PASS: "+count+" launcher policy checks");
     }
 }

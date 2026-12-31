@@ -99,9 +99,10 @@ final class VehicleSession {
         return new VehicleSession(Profile.parse(lines[1]),samples);
     }
     static Sample demo(long elapsed){
-        int phase=(int)((Math.max(0,elapsed)/180)%80);
-        double speed=phase<50?Math.min(6,phase/4):Math.min(35,(phase-50)*2);
-        double rpm=phase<50?800+speed*55:1200+speed*38;
-        return new Sample(Math.min(MAX_MS,Math.max(0,elapsed)),speed,rpm,(double)Math.round(26*Math.sin(phase*0.15)),phase<50?Gear.REVERSE:Gear.FORWARD);
+        com.vehicortex.vehicle.VehicleReplay.Frame frame=com.vehicortex.vehicle.VehicleReplay.at(elapsed);
+        return new Sample(Math.min(MAX_MS,Math.max(0,elapsed)),
+                frame.value(com.vehicortex.vehicle.VehicleState.Signal.SPEED),
+                frame.value(com.vehicortex.vehicle.VehicleState.Signal.RPM),
+                frame.frontWheelAngle,frame.reverse?Gear.REVERSE:Gear.FORWARD);
     }
 }

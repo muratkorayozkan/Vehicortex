@@ -6,6 +6,7 @@ import java.util.Locale;
 /** No transport or decoding assumptions. Every reading carries a source and monotonic timestamp. */
 public final class VehicleState {
     public enum Source { GPS, CAN, OBD, MCU, DEMO }
+    public enum Quality { REPORTED, ESTIMATED, SYNTHETIC }
     public enum Signal {
         SPEED("Speed","km/h",0,300), RPM("Engine","rpm",0,12000),
         COOLANT("Coolant","°C",-50,180), FUEL("Fuel","%",0,100),
@@ -29,8 +30,9 @@ public final class VehicleState {
     public static boolean finite(double value){return !Double.isNaN(value)&&!Double.isInfinite(value);}
     public static final long MAX_AGE_MS=5000;
     public static final class Reading {
-        public final double value; public final Source source; public final long time;
-        Reading(double v,Source s,long t){value=v;source=s;time=t;}
+        public final double value; public final Source source; public final long time; public final Quality quality;
+        Reading(double v,Source s,long t){value=v;source=s;time=t;quality=s==Source.DEMO?Quality.SYNTHETIC:s==Source.GPS?Quality.ESTIMATED:Quality.REPORTED;}
+        public long ageMs(long now){return now>=time?now-time:-1;}
     }
     // Each instance is explicitly live or demo, never both. Per-source timestamps allow a
     // fresh preferred input to survive a later GPS fix and stale inputs to expire independently.
@@ -40,6 +42,22 @@ public final class VehicleState {
     private VehicleState(boolean demo){this.demo=demo;}
     public static VehicleState demo(){return new VehicleState(true);}
     public boolean isDemo(){return demo;}
+    // Single owner-thread notification; observers must not mutate this state in callbacks.
+    private Runnable changeListener;
+    public void setChangeListener(Runnable listener){changeListener=listener;}
+    private void changed(){if(changeListener!=null)changeListener.run();}
+    private final EnumMap<Signal,EnumMap<Source,Long>> invalidated=new EnumMap<>(Signal.class);
+    /** Explicit invalid/corrupt sample: remove the source, retain its timestamp watermark. */
+    public boolean invalidate(Signal signal,Source source,long time){
+        if(signal==null||source==null||time<0||(source==Source.DEMO)!=demo||(source==Source.GPS&&signal!=Signal.SPEED))return false;
+        EnumMap<Source,Reading> readings=values.get(signal);
+        Reading old=readings==null?null:readings.get(source);
+        EnumMap<Source,Long> marks=invalidated.get(signal);
+        Long mark=marks==null?null:marks.get(source);
+        if((old!=null&&time<old.time)||(mark!=null&&time<mark))return false;
+        if(marks==null){marks=new EnumMap<>(Source.class);invalidated.put(signal,marks);}
+        marks.put(source,time);if(readings!=null)readings.remove(source);changed();return true;
+    }
     public boolean put(Signal signal,double value,Source source,long time){
         if(signal==null||source==null||time<0||!finite(value)||value<signal.min||value>signal.max
                 ||(signal.binary()&&value!=0&&value!=1)||(source==Source.DEMO)!=demo)return false;
@@ -47,7 +65,9 @@ public final class VehicleState {
         EnumMap<Source,Reading> bySource=values.get(signal);
         if(bySource==null){bySource=new EnumMap<>(Source.class);values.put(signal,bySource);}
         Reading old=bySource.get(source);if(old!=null&&time<old.time)return false;
-        bySource.put(source,new Reading(value,source,time));return true;
+        EnumMap<Source,Long> marks=invalidated.get(signal);
+        Long mark=marks==null?null:marks.get(source);if(mark!=null&&time<=mark)return false;
+        bySource.put(source,new Reading(value,source,time));changed();return true;
     }
     public long maxAge(Signal s){
         switch(s){case HEADLIGHTS:case LEFT_INDICATOR:case RIGHT_INDICATOR:case BRAKE_LIGHT:case REVERSE:
@@ -63,8 +83,8 @@ public final class VehicleState {
             if(r!=null&&now>=r.time&&now-r.time<=maxAge(s))return r;}
         return null;
     }
-    public void clear(){values.clear();}
-    public void clear(Source source){for(EnumMap<Source,Reading> map:values.values())map.remove(source);}
+    public void clear(){values.clear();invalidated.clear();changed();}
+    public void clear(Source source){for(EnumMap<Source,Reading> map:values.values())map.remove(source);for(EnumMap<Source,Long> map:invalidated.values())map.remove(source);changed();}
     public String display(Signal s,long now){
         Reading r=read(s,now);if(r==null)return s.unit.isEmpty()?"—":"— "+s.unit;
         if(s.binary())return r.value==1?"ON":"OFF";

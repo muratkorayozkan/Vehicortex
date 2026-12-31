@@ -14,6 +14,26 @@ final class MotionQuality {
     /** Low-scale seed and inverse consistency, high-scale refinement and disjoint validation samples.
      * Output translation is in low-scale pixels. */
     static Result estimate(int[] a,int[] b,int w,int h,int radius,int[] fineA,int[] fineB){
+        Result raw=estimateRaw(a,b,w,h,radius,fineA,fineB);
+        if(raw!=null)return raw;
+        if(a==null||b==null||fineA==null||fineB==null||w<20||h<20||w>128||h>128||
+                a.length!=w*h||b.length!=w*h||fineA.length!=4*w*h||fineB.length!=4*w*h)return null;
+        // Bounded constant-exposure recovery only. Low/fine scales must agree;
+        // the same forward/reverse and independent regional gates still apply.
+        double offset=meanCenter(b,w,h)-meanCenter(a,w,h);
+        double fineOffset=meanCenter(fineB,w*2,h*2)-meanCenter(fineA,w*2,h*2);
+        if(Math.abs(offset)<12||Math.abs(offset)>45||Math.abs(offset-fineOffset)>3)return null;
+        int correction=(int)Math.round(offset);
+        return estimateRaw(a,shift(b,correction),w,h,radius,fineA,shift(fineB,correction));
+    }
+    private static double meanCenter(int[] data,int w,int h){
+        long sum=0;int n=0;for(int y=h/4;y<h-h/4;y++)for(int x=w/4;x<w-w/4;x++){sum+=data[y*w+x];n++;}
+        return (double)sum/n;
+    }
+    private static int[] shift(int[] input,int offset){
+        int[] out=input.clone();for(int i=0;i<out.length;i++)out[i]=Math.max(0,Math.min(255,out[i]-offset));return out;
+    }
+    private static Result estimateRaw(int[] a,int[] b,int w,int h,int radius,int[] fineA,int[] fineB){
         if(w<20||h<20||w>128||h>128||fineA==null||fineB==null||fineA.length!=4*w*h||fineB.length!=4*w*h)return null;
         RigidMotion.Match seed=RigidMotion.estimate(a,b,w,h,radius);
         if(seed==null)return null;
