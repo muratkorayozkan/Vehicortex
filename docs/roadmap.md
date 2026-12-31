@@ -37,6 +37,11 @@ Vehicortex is currently a development laboratory, not a production driving or pa
 - Portable lens and ground profiles and direct Downloads PNG/report export support repeatable independent phone-camera tests. Sequence pose, quality and stage-time reports are ready for bench measurement; capture timestamps, physical occupancy, real drift, false-accept/reject rates, CPU/thermal behavior and live integration remain open.
 - First independent physical validation is planned on the Galaxy A31 following [the phone-camera test protocol](phone-vision-test.md); actual head-unit tests follow separately.
 
+### v0.8.0-dev source progress
+
+- Four-entry Inspector home; direct experimental camera viewer separate from the diagnostic controls, release on focus loss and prolonged unverified signal; local assistant is an empty placeholder.
+- Split portable Java logic into core and vision Gradle libraries; keep the current application ID and existing local storage. Launcher directory documents the next phase; no launcher APK or role change yet.
+
 ## Phase 3 — parked target-hardware validation and telemetry
 
 | Priority | Work item | Dependency / acceptance gate |
@@ -50,7 +55,7 @@ Vehicortex is currently a development laboratory, not a production driving or pa
 
 ## Phase 4 — optional expansion (after evidence)
 
-- Optional standalone launcher mode/Android Auto-style *functionality* with original Vehicortex interface, without replacing or intercepting factory reverse-camera mechanisms.
+- Independent Vehicortex Launcher APK with original interface, separate package and versioning; no OEM launcher removal or interception of factory reverse-camera mechanisms. First validate HOME role and rollback on the stationary head unit. See [architecture](architecture.md).
 - Multiple cameras with per-camera calibration, synchronization, seam blending and missing-camera behavior.
 - ESP32 transport, if resumed, as an interchangeable read-only data provider; no guessed signal mapping or actuator commands.
 - Persistent private APK signing key and secure backup, when the owner elects to configure it; no credentials or signing files in the public repository.

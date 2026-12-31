@@ -91,3 +91,13 @@ ESP32 BLE/GATT communication is explicitly deferred. Live CAN/OBD acquisition, v
 - [x] A31 session persistence regression passed for newly recorded and previously exported/imported CSV sessions after force-stop/relaunch. Removed only generated test profile fixtures and corresponding test preferences, retained vision exports and session data. Restored original 1080×2400, 420 dpi and rotation settings. No observed app crash during this run; independent physical images and K2401 remain untested.
 - [ ] Conduct the first independent physical-camera test using [phone-camera validation protocol](phone-vision-test.md) on the Galaxy A31; collect measured ground points, motion references, corrected/raw consistency, accepted/rejected pairs, drift and stage timing. No real-camera results yet.
 - [ ] Follow with the actual K2401 head unit, physical reverse camera, OEM coexistence and verified vehicle signal validation. ESP32 and signing configuration remain deferred.
+
+## v0.8.0-dev Inspector and architecture gates
+
+- [x] Source: four top-level choices, explicit Home/Back, on-demand hardware report collection, six existing module entries, empty Local Assistant.
+- [x] Source: direct Camera viewer (no diagnostic controls or 20-second diagnostic cap), conservative stale cover and release on extended unverified signal; suspend on focus loss/error, no automatic reacquisition after release. OEM priority is not established.
+- [x] Source: core and vision Java libraries, Inspector package ID unchanged, independent compilation in the host regression script, launcher directory reserved without an active HOME registration.
+- [ ] CI: independent library compilation, offline suite, Android debug build and lint, version-specific prerelease.
+- [ ] A31 1024×600: fresh launch, all four entries, submenu Back/Home, configuration change, permission grant/deny, direct preview beyond 20 seconds with changing samples, stale/unavailable state, release on background and return; Camera Probe retains original timeout and reports.
+- [ ] K2401 stationary: establish real camera feed, orientation, latency and OEM reverse-view coexistence; test before any road use. Continuous supply and camera source remain vehicle-side prerequisites.
+- [ ] Launcher: standalone app and role acceptance/rollback on K2401; factory launcher remains installed.

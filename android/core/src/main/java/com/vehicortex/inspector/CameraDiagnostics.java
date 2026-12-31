@@ -12,6 +12,12 @@ final class CameraDiagnostics {
     static boolean recentChanging(boolean open,long now,long lastFrame,long lastChange){
         return open && lastFrame>0 && now-lastFrame<=1500 && lastChange>0 && now-lastChange<=2000;
     }
+    /** Release an unverified sustained preview instead of retaining an idle camera lease. */
+    static boolean viewerSignalTimeout(long now,long openedAt,long lastFrame,long lastChange){
+        final long grace=5000;
+        return now-openedAt>=grace && (lastFrame<=0 || now-lastFrame>=grace ||
+                lastChange<=0 || now-lastChange>=grace);
+    }
     static String summary(boolean open,long now,long lastFrame,long lastChange,int width,int height,
                           int format,int bytes,double fps,long frames,long changed){
         String state=!open?"CLOSED":lastFrame==0||now-lastFrame>1500?"NO RECENT CALLBACK":

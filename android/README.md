@@ -1,6 +1,6 @@
 # Vehicortex development laboratory
 
-**0.7.0-dev** improves offline vision experiments for stationary/bench testing: portable camera calibration profiles, refined rigid matching, footprint coverage masks, and sequence timing/pose reports. These prototype screens are not a production launcher, a verified vehicle camera or a driving aid.
+**0.8.0-dev** reorganizes Inspector into a four-entry home menu, adds a foreground-only experimental camera viewer and separates pure Java core and vision libraries. The preceding offline vision features are retained. These prototype screens are not a production launcher, a verified vehicle camera or a driving aid.
 
 The launcher icon uses the top-down vehicle/sensor motif from the project cover ([source SVG](../assets/brand/vehicortex-icon.svg)). Android 8+ uses native adaptive foreground/background layers; older and OEM launchers have density-specific square/round PNG resources. The app label and package ID remain unchanged.
 
@@ -12,7 +12,7 @@ JDK 17, Android SDK 35, Gradle 8.9:
 gradle :app:assembleDebug :app:lintDebug
 ```
 
-The Android Inspector workflow verifies Android source or workflow changes pushed to main, or runs on manual request. It executes JVM regression tests, builds and lints the debug APK, and publishes a development prerelease plus SHA-256 for Android source changes or manual builds. Workflow-only and Android README changes verify without publishing another APK. Each version requires its own [release notes](../docs/releases/README.md) file; the APK name, tag and description follow the Gradle versionName, and actual automated validation results are appended. If tests or lint fail, no APK is published; the full lint report is printed if available. There is no Actions artifact upload.
+From the `android/` directory, the Android Inspector workflow verifies Android source or workflow changes pushed to main, or runs on manual request. It executes JVM regression tests, builds and lints the debug APK, and publishes a development prerelease plus SHA-256 for Android source changes or manual builds. Workflow-only and Android README changes verify without publishing another APK. Each version requires its own [release notes](../docs/releases/README.md) file; the APK name, tag and description follow the Gradle versionName, and actual automated validation results are appended. If tests or lint fail, no APK is published; the full lint report is printed if available. There is no Actions artifact upload.
 
 The package ID remains unchanged. GitHub's ephemeral debug signing key may differ between workflow runs; back up existing reports and any locally saved calibration profile settings before deleting an old installation if Android rejects an update due to signature mismatch.
 
@@ -20,7 +20,9 @@ The package ID remains unchanged. GitHub's ephemeral debug signing key may diffe
 
 | Screen | Functionality |
 | --- | --- |
-| Hardware report | Separate full-width report page (Hardware report → Modules); background enumeration of Android hardware, camera metadata and visible packages; full JSON save |
+| Hardware report | Separate report page, loaded on demand; background enumeration of Android hardware, camera metadata and visible packages; full JSON save |
+| Local Assistant | Empty placeholder; no model, network or assistant functions |
+| Camera | Experimental direct view using Camera1 ID 0; no recording or diagnostic controls; closes on focus loss and extended unverified signal |
 | Vehicle explorer | Background vendor inventory, structured JSON service/receiver/activity metadata, foreground key/system events, TXT/JSON/vendor APK ZIP export |
 | Camera probe | Manually start Camera1 ID 0; aspect-fitted preview, shared status/export data, release on focus loss/pause or after 20 seconds; no background reopen |
 | CAN log | Offline classic CAN candump import, ID/bus filter, byte/DLC change counts, timestamp interval statistics, TXT/CSV export, standard OBD-II response candidates |
@@ -31,7 +33,7 @@ The package ID remains unchanged. GitHub's ephemeral debug signing key may diffe
 
 ### Compact landscape layout
 
-The observed K2401 head unit reports 1024×600 physical pixels (SDK API 29). The home page uses a full-width adaptive module grid and a separate Hardware report page. Vision Lab uses a scrollable independent control column in landscape so the two images retain vertical space; button rows wrap into accessible groups. Camera diagnostics use two rows of controls and aspect-fit preview inside the available space. The closed status and TXT export both report 0.0 FPS, while preserving the last session's frame counts and parameters.
+The observed K2401 head unit reports 1024×600 physical pixels (SDK API 29). The home page shows Hardware Report, Modules, Local Assistant and Camera in a 2×2 landscape grid (stacked in portrait). Modules opens the original adaptive six-module grid; Home or Back returns from top-level sections. Vision Lab uses a scrollable independent control column in landscape so the two images retain vertical space; button rows wrap into accessible groups. Camera diagnostics use two rows of controls and aspect-fit preview inside the available space. The closed status and TXT export both report 0.0 FPS, while preserving the last session's frame counts and parameters.
 
 ### Experimental lens correction (offline)
 
@@ -77,12 +79,9 @@ Open **Vehicle explorer**, wait for scan completion, save JSON and export vendor
 The host regression suite uses only Java:
 
 ```sh
-mkdir -p build/offline-tests
-CORE=app/src/main/java/com/vehicortex/inspector
-javac -d build/offline-tests "$CORE/CanLog.java" "$CORE/VisionMath.java" "$CORE/GroundPlane.java" "$CORE/RigidMotion.java" "$CORE/ParkingGeometry.java" "$CORE/CameraDiagnostics.java" "$CORE/VehicleSession.java" "$CORE/LensModel.java" "$CORE/MotionQuality.java" "$CORE/HistoryCoverage.java" "$CORE/VisionProfile.java" "$CORE/VisionBenchmark.java" tests/OfflineCoreTest.java
-java -cp build/offline-tests com.vehicortex.inspector.OfflineCoreTest
+bash tests/run-offline-tests.sh
 ```
 
-The app bounds source photo resolution to 1,600 px, output tiles to 480 px per side, history to 12 tiles, and live diagnostic report display size. Package/hardware enumeration, file IO and rigid matching run off the UI thread; historical PNG export is bounded to 960×960. Host timing is not representative of an Allwinner head unit. The Galaxy A31 (Android 12/API 31) was exercised with v0.6.0-dev at simulated 1024×600 for camera release, report exports, lens demo and dashboard. The v0.7.0-dev vision additions and prior session-persistence fix require targeted phone testing; physical camera accuracy, OEM coexistence, real signal freshness and vehicle latency remain unverified. See [validation status](../docs/validation.md).
+The app bounds source photo resolution to 1,600 px, output tiles to 480 px per side, history to 12 tiles, and live diagnostic report display size. Package/hardware enumeration, file IO and rigid matching run off the UI thread; historical PNG export is bounded to 960×960. Host timing is not representative of an Allwinner head unit. The Galaxy A31 (Android 12/API 31) was exercised with v0.6.0-dev at simulated 1024×600 for camera release, report exports, lens demo and dashboard. The v0.7.0-dev synthetic vision additions and session persistence fix passed targeted A31 bench testing; v0.8.0-dev menu/camera lifecycle and module packaging require targeted tests; physical camera accuracy, OEM coexistence, real signal freshness and vehicle latency remain unverified. See [validation status](../docs/validation.md).
 
-Preserve the original reverse-camera interface. Do not open the diagnostic camera while maneuvering or rely on its timing. If the OEM reverse display response slows, stop the probe; simultaneous use remains unverified. See [vehicle validation](../docs/validation.md).
+Preserve the original reverse-camera interface. Both camera modes are experimental. Do not use during maneuvers or road driving until the OEM handoff and real signal have been separately validated while parked. The direct view is foreground-only, conceals stale/unchanged samples and releases on extended unverified signal; these checks cannot prove a live physical image. If the OEM reverse display response slows, stop the probe; simultaneous use remains unverified. See [vehicle validation](../docs/validation.md).

@@ -96,6 +96,12 @@ public final class OfflineCoreTest {
                 .endsWith("UNCHANGED SAMPLES - signal unverified"),"frozen callback diagnostic");
         expect(CameraDiagnostics.recentChanging(true,4000,3900,3800),"recent changing callback");
         expect(!CameraDiagnostics.recentChanging(false,4000,3900,3800),"closed camera cover");
+        expect(!CameraDiagnostics.viewerSignalTimeout(4999,1000,0,0),"viewer startup grace");
+        expect(CameraDiagnostics.viewerSignalTimeout(6000,1000,0,0),"viewer no callback timeout");
+        expect(CameraDiagnostics.viewerSignalTimeout(8000,1000,3000,3000),"viewer expired callback timeout");
+        expect(CameraDiagnostics.viewerSignalTimeout(8000,1000,7900,3000),"viewer repeated buffer timeout");
+        expect(!CameraDiagnostics.viewerSignalTimeout(8000,1000,7900,7800),"viewer retains fresh changing samples");
+
         VehicleSession.Profile profile=new VehicleSession.Profile("Egea bench",2.65,1.8,0.8);
         VehicleSession.Sample zero=new VehicleSession.Sample(0,0.0,800.0,0.0,VehicleSession.Gear.REVERSE);
         VehicleSession.Sample later=new VehicleSession.Sample(2200,6.0,null,-15.0,VehicleSession.Gear.FORWARD);

@@ -42,10 +42,13 @@ public class CameraProbe extends Activity implements TextureView.SurfaceTextureL
         public void run() {
             long now=SystemClock.elapsedRealtime();
             if(!viewer && camera!=null && now-openedAt>=20000){requested=false;error="20-second diagnostic session ended";release();}
+            if(viewer && camera!=null && CameraDiagnostics.viewerSignalTimeout(now,openedAt,lastFrame,lastChange)){
+                suspended=true;requested=false;error="Image unverified. Reopen Camera to retry.";release();
+            }
             fps=CameraDiagnostics.rate(camera!=null,frames,sampleFrames,now,lastSample);
             sampleFrames=frames;lastSample=now;
             refreshStatus();
-            if(active) handler.postDelayed(this,1000);
+            if(active) handler.postDelayed(this,viewer?250:1000);
         }
     };
     private String statusText(){
@@ -67,7 +70,12 @@ public class CameraProbe extends Activity implements TextureView.SurfaceTextureL
         viewer=getIntent().getBooleanExtra("viewer",false);
         LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
         status=new TextView(this);layout.addView(status);
-        if(viewer){LinearLayout controls=new LinearLayout(this);layout.addView(controls);action(controls,"Back",v->finish());}else{
+        if(viewer){
+            if(b!=null){suspended=b.getBoolean("suspended");permissionAsked=b.getBoolean("permissionAsked");if(suspended)error="Camera released. Reopen Camera to view again.";}
+            LinearLayout controls=new LinearLayout(this);layout.addView(controls);
+            TextView warning=new TextView(this);warning.setText("Experimental camera • not a driving aid");warning.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            controls.addView(warning,new LinearLayout.LayoutParams(0,-2,3));action(controls,"Back",v->finish());
+        }else{
         LinearLayout session=new LinearLayout(this);layout.addView(session);
         action(session,"Start camera (parked only)",v->{requested=true;if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.CAMERA},1);else startPreview();});
         action(session,"Release camera",v->{requested=false;release();});
@@ -109,7 +117,7 @@ public class CameraProbe extends Activity implements TextureView.SurfaceTextureL
     @Override public void onRequestPermissionsResult(int r,String[] p,int[] g) {
         super.onRequestPermissionsResult(r,p,g);
         if(r==1 && g.length>0 && g[0]==PackageManager.PERMISSION_GRANTED){if(viewer){requested=!suspended;error="";startPreview();}else error="Permission granted. Tap Start camera again.";}
-        else error="Camera permission denied";
+        else {error="Camera permission denied";if(viewer){suspended=true;requested=false;}}
         refreshStatus();
     }
     private void startPreview() {
@@ -120,7 +128,7 @@ public class CameraProbe extends Activity implements TextureView.SurfaceTextureL
             Camera.Size size=p.getPreviewSize(); width=size.width; height=size.height; format=p.getPreviewFormat();
             params=p.flatten();fitPreview();lastFrame=0; lastChange=SystemClock.elapsedRealtime(); previousCrc=-1;
             camera.setPreviewTexture(texture.getSurfaceTexture());
-            camera.setErrorCallback((code,c)->{error="Camera error "+code; event(error); requested=false; release();});
+            camera.setErrorCallback((code,c)->{if(c!=camera)return;error="Camera error "+code; event(error); requested=false;if(viewer)suspended=true;release();});
             int bits=ImageFormat.getBitsPerPixel(format);
             if(bits>0 && format!=ImageFormat.YV12) {
                 int capacity=(int)(((long)width*height*bits+7)/8);
@@ -137,7 +145,7 @@ public class CameraProbe extends Activity implements TextureView.SurfaceTextureL
                 for(int j=0;j<3;j++) camera.addCallbackBuffer(new byte[capacity]);
             } else {error="Raw callback not configured for format "+format; event(error);}
             long beginPreview=SystemClock.elapsedRealtime(); camera.startPreview(); event("start ms="+(SystemClock.elapsedRealtime()-beginPreview)); event("preview started "+width+"x"+height+" format="+format);refreshStatus();
-        } catch(Exception e){error=e.toString();event(error);requested=false;release();}
+        } catch(Exception e){error=e.toString();event(error);requested=false;if(viewer)suspended=true;release();}
     }
     private void release() {
         if(cover!=null) cover.setVisibility(android.view.View.VISIBLE);
@@ -150,10 +158,11 @@ public class CameraProbe extends Activity implements TextureView.SurfaceTextureL
         }
         fps=0;lastSample=0;sampleFrames=frames;refreshStatus();
     }
-    @Override protected void onPause(){if(viewer&&camera!=null)suspended=true;requested=false;active=false;handler.removeCallbacks(tick);event("onPause frames="+frames+" changes="+changed);release();super.onPause();}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putBoolean("suspended",suspended||camera!=null);b.putBoolean("permissionAsked",permissionAsked);}
+    @Override protected void onPause(){if(viewer&&camera!=null){suspended=true;error="Camera released. Reopen Camera to view again.";}requested=false;active=false;handler.removeCallbacks(tick);event("onPause frames="+frames+" changes="+changed);release();super.onPause();}
     @Override public void onSurfaceTextureAvailable(SurfaceTexture s,int w,int h){startPreview();}
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture s,int w,int h){}
-    @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture s){if(viewer&&camera!=null)suspended=true;requested=false;release();return true;}
+    @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture s){if(viewer&&camera!=null){suspended=true;error="Camera released. Reopen Camera to view again.";}requested=false;release();return true;}
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
         if(!focused){if(viewer&&camera!=null){suspended=true;error="Camera released. Reopen Camera to view again.";}requested=false;release();}

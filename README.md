@@ -10,7 +10,7 @@ Vehicortex is an automotive intelligence platform in development for aftermarket
 
 ## Project status
 
-Research and development. The Android development laboratory (0.7.0-dev source) includes hardware discovery, manual camera diagnostics, vendor APK/report export, offline CAN-log analysis, experimental ground-plane and radial lens correction with portable profiles, refined rigid pose matching, historical mosaics with coverage masks, synthetic sequence benchmarks and offline vision reports. The offline cockpit retains synthetic recording, CSV replay and local geometry profiles. ESP32 integration is currently deferred. It is not a production launcher, real-time surround-view system or compatible firmware.
+Research and development. The Android development laboratory (0.8.0-dev source) includes hardware discovery, manual camera diagnostics, vendor APK/report export, offline CAN-log analysis, experimental ground-plane and radial lens correction with portable profiles, refined rigid pose matching, historical mosaics with coverage masks, synthetic sequence benchmarks and offline vision reports. The offline cockpit retains synthetic recording, CSV replay and local geometry profiles. The Inspector now has a four-entry home menu and an experimental foreground-only camera viewer. ESP32 integration is currently deferred. It is not a production launcher, real-time surround-view system or compatible firmware.
 
 - [Android build and module guide](android/README.md)
 - [Vehicle validation checklist](docs/validation.md)
@@ -28,17 +28,21 @@ Research and development. The Android development laboratory (0.7.0-dev source) 
 - ESP32/BLE connectivity
 - Steering-aware parking guidance, subject to signal availability
 
-## Proposed architecture
+## Platform architecture
 
-```mermaid
-flowchart LR
-    Camera[Rear camera] --> Vision[Vision engine]
-    CAN[Vehicle CAN / OBD-II] --> Link[Vehicle interface]
-    BLE[ESP32 / BLE] --> Link
-    Link --> Vision
-    Vision --> UI[Android dashboard]
-    Link --> UI
+```text
+Vehicortex/
+  android/
+    app/       Inspector APK (com.vehicortex.inspector)
+    core/      Pure Java session, CAN and diagnostic logic
+    vision/    Pure Java offline image geometry and registration
+    launcher/  Planned independent launcher APK (design notes only)
+    tests/     Offline JVM regression suite
+  assets/      Shared branding
+  docs/        Roadmap, validation and versioned release notes
 ```
+
+Inspector depends on the two libraries; there is no runtime service or IPC yet. The launcher will use the separate package `com.vehicortex.launcher` and independent releases. It is not registered as Android HOME by Inspector. See [platform design](docs/architecture.md).
 
 ## Proposed technology stack
 
