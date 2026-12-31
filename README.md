@@ -2,34 +2,65 @@
 
 ![Vehicortex — automotive intelligence platform](assets/brand/vehicortex-cover.svg)
 
-![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-lightgrey) ![Status](https://img.shields.io/badge/status-research%20%26%20development-blue) ![Target](https://img.shields.io/badge/target-Android-3DDC84) ![Vision](https://img.shields.io/badge/vision-OpenCV-5C3EE8) ![Connectivity](https://img.shields.io/badge/connectivity-CAN%20%7C%20BLE-087E8B)
+![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-lightgrey) ![Status](https://img.shields.io/badge/status-R%26D-blue) ![Target](https://img.shields.io/badge/target-Android-3DDC84) ![Inspector](https://img.shields.io/badge/Inspector-v0.8.0--dev-5C3EE8) ![Launcher](https://img.shields.io/badge/Launcher-v0.2.0--dev-087E8B)
 
 **The intelligence behind your vehicle.**
 
-Vehicortex is an automotive intelligence platform in development for aftermarket Android head units, combining infotainment, computer vision, and vehicle connectivity.
+Vehicortex is an automotive intelligence platform in development for aftermarket Android head units. It brings together a configurable digital cockpit, vehicle diagnostics and connectivity, experimental computer vision, and future local assistance.
 
-## Project status
+## Project overview
 
-Research and development. The Android development laboratory (0.8.0-dev source) includes hardware discovery, manual camera diagnostics, vendor APK/report export, offline CAN-log analysis, experimental ground-plane and radial lens correction with portable profiles, refined rigid pose matching, historical mosaics with coverage masks, synthetic sequence benchmarks and offline vision reports. The offline cockpit retains synthetic recording, CSV replay and local geometry profiles. The separate Launcher (0.2.0-dev source) provides a digital cockpit, timestamped unknown-by-default vehicle fields, isolated vehicle-graphic demo, optional foreground GPS speed/journey summaries, compatible media sessions, theme and widget settings, editable shortcuts and searchable apps. Live vehicle telemetry remains unverified. The Inspector now has a four-entry home menu and an experimental foreground-only camera viewer. ESP32 integration is currently deferred. It is not a production launcher, real-time surround-view system or compatible firmware.
+One repository, one main branch, two independently installable Android applications and shared platform development.
 
-- [Inspector build and module guide](android/README.md)
-- [Launcher build and user guide](android/launcher/README.md)
-- [Vehicle validation checklist](docs/validation.md)
-- [Prioritized development roadmap](docs/roadmap.md)
-- [Development prereleases](https://github.com/muratkorayozkan/Vehicortex/releases)
-- [Version-by-version release notes](docs/releases/)
+| Component | Purpose | Status |
+| --- | --- | --- |
+| **Vehicortex Platform** | Shared vehicle data, diagnostics, vision and integration architecture | Active R&D |
+| **Vehicortex Inspector** | Hardware discovery, diagnostics and vision research laboratory | [v0.8.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.8.0-dev-52943351255-1) |
+| **Vehicortex Launcher** | Vehicle-oriented Android home screen and digital cockpit | [v0.2.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.2.0-dev-52951334858-1) |
 
-## Planned features
+The **Local Assistant** is an additional planned capability, currently represented by an empty menu in both applications, not a third APK.
 
-- Custom Android dashboard and launcher
-- Rear-camera bird's-eye view (BEV)
-- Virtual surround view using motion-compensated historical imagery
-- Optional multi-camera surround view
-- CAN bus and OBD-II telemetry and diagnostics
-- ESP32/BLE connectivity
-- Steering-aware parking guidance, subject to signal availability
+## Vehicortex Inspector
 
-## Platform architecture
+Development and diagnostic laboratory for exploring hardware, validating vehicle inputs and evaluating camera-based algorithms.
+
+- Hardware discovery, device reports and local vendor APK/report export.
+- Camera discovery, foreground camera viewer and diagnostics.
+- Offline classic CAN log analysis and standard OBD-II response candidates.
+- Simulated vehicle telemetry, timestamped CSV recording/replay and local geometry profiles.
+- Experimental lens correction, ground-plane perspective transformation and reusable calibration profiles.
+- Bounded rigid-motion matching, historical image mosaics with coverage masks, synthetic sequence benchmarks and offline vision reports.
+- BLE discovery and future vehicle transport integration; ESP32 integration currently deferred.
+
+[Inspector build and module guide](android/README.md) · [Inspector releases](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.8.0-dev-52943351255-1)
+
+## Vehicortex Launcher
+
+Standalone, user-selectable Android launcher designed for widescreen vehicle displays, with a responsive layout targeting 1024 × 600.
+
+- Digital speed and RPM gauges, vehicle status schematic and four configurable instrumentation cards.
+- Typed model for 31 vehicle signals, including engine, fuel, temperature, battery, steering, reversing, lighting, openings, tyre and parking data. Unavailable or stale live data is shown as unknown.
+- Isolated parked visual demonstration of headlights, indicators, brake/reverse lamps, doors and trunk. Passive live status is intended to update during travel once the signals are verified; no vehicle control commands are implemented.
+- Optional, explicitly labeled GPS speed and foreground-only journey summaries stored locally.
+- Compatible Android media session metadata, album art, playback controls and media volume.
+- Wi-Fi/network, Bluetooth and GPS status; light, dark and time-based automatic themes.
+- Configurable app shortcuts, searchable application drawer, Android widget hosting, clock/screen saver, and shortcuts to navigation, radio, camera, Inspector and Local Assistant.
+
+CAN/OBD/MCU live telemetry, direct OEM radio/camera integration and head-unit compatibility are not yet established. Launcher does not replace the factory HOME app automatically.
+
+[Launcher build and user guide](android/launcher/README.md) · [Launcher releases](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.2.0-dev-52951334858-1)
+
+## Platform development
+
+Three main technical focus areas:
+
+| Area | Current development | Next steps |
+| --- | --- | --- |
+| **Infotainment & digital cockpit** | Independent launcher, media, GPS, configurable dashboard | OEM integration and physical display validation |
+| **Vehicle connectivity & diagnostics** | Discovery, offline CAN/OBD analysis, typed vehicle state | Verified read-only Hiworld/NWD telemetry and optional ESP32/BLE transport |
+| **Computer vision & parking intelligence** | Offline lens/ground calibration, registration and historical stitching | Real-camera validation, measured motion and steering-aware guidance |
+
+## Repository architecture
 
 ```text
 Vehicortex/
@@ -37,54 +68,60 @@ Vehicortex/
     app/       Inspector APK (com.vehicortex.inspector)
     core/      Pure Java session, CAN and diagnostic logic
     vision/    Pure Java offline image geometry and registration
-    launcher/  Independent launcher APK (com.vehicortex.launcher)
+    launcher/  Launcher APK (com.vehicortex.launcher)
     tests/     Offline JVM regression suite
   assets/      Shared branding
-  docs/        Roadmap, validation and versioned release notes
+  docs/        Architecture, roadmap, validation and release notes
 ```
 
-Inspector depends on the two libraries; there is no runtime service or IPC yet. The launcher uses the separate package `com.vehicortex.launcher` and independent releases. Launcher registers its own optional HOME activity; Inspector does not. Selection is user-controlled and K2401 compatibility remains unverified. See [platform design](docs/architecture.md).
+Inspector depends on core and vision. Launcher currently owns a separate in-memory vehicle model. There is no runtime service or inter-application IPC yet. Both APKs keep separate package IDs, versions, build workflows and releases. The repository remains a monorepo; application separation is by module, not Git branch.
 
-## Proposed technology stack
+[Platform architecture](docs/architecture.md)
 
-| Layer | Technology |
+## Development status
+
+| Component | Automated checks | Android build & lint | Physical head-unit validation |
+| --- | --- | --- | --- |
+| Inspector v0.8.0-dev | 147 passed | Passed | Pending |
+| Launcher v0.2.0-dev | 41 passed | Passed | Pending |
+
+Earlier Inspector builds were bench-tested on a Samsung Galaxy A31 (Android 12). Latest Launcher device validation and final head-unit compatibility remain pending. This project is experimental, not a production driving aid.
+
+## Technology
+
+| Layer | Current / planned technology |
 | --- | --- |
-| Android | Java / Android SDK (current prototype); evaluate Kotlin/Compose for production |
-| Computer vision | Java/Android projective warp and bounded offline rigid-motion matching; quantitative validation pending |
-| Rendering | OpenGL ES |
-| Connectivity | BLE, CAN bus, OBD-II |
+| Android | Java, Android SDK, Gradle, native Android views and Canvas |
+| Computer vision | Java image geometry, projective warp, bounded offline rigid registration; OpenCV/GPU alternatives under evaluation |
+| Vehicle data | Offline CAN/OBD-II analysis, timestamped state; verified live CAN/MCU/ESP32 transport planned |
+| Integration | Android media sessions, GPS, app widgets; BLE transport deferred |
 | Prototyping | Python, MATLAB |
 
 ## Roadmap
 
-- [ ] Complete head-unit identification and verified recovery mechanism (initial hardware report obtained)
-- [x] Observe legacy Camera1 preview buffers (live-signal validity / OEM coexistence pending)
-- [x] Implement offline projective warp and optional measured rectangle profile (actual camera/lens calibration pending)
-- [ ] Calibrate lens and ground-plane dimensions
-- [x] Implement bounded translation/yaw matching, pose composition and marked offline historical sequence stitching
-- [ ] Validate real motion estimation and automatic historical stitching
-- [x] Implement development UI, simulated dashboard and bounded offline processing
-- [ ] Measure head-unit runtime latency and validate layout
-- [x] Implement offline classic CAN log analysis and standard OBD response candidates
-- [ ] Validate live read-only Hiworld/NWD vehicle telemetry
-- [ ] ESP32 data transport (deferred)
-- [ ] Evaluate optional multi-camera and firmware integration
+- [x] Independent Inspector and Launcher APKs with versioned CI releases.
+- [x] Digital cockpit, configurable metrics, isolated vehicle graphic demo and GPS/Android media features.
+- [x] Offline CAN/OBD analysis, synthetic sessions and bounded offline vision algorithms.
+- [ ] Validate launcher layout, lifecycle and OEM HOME recovery on the actual head unit.
+- [ ] Establish verified, read-only NWD/Hiworld vehicle telemetry and compatible OEM radio/camera integration.
+- [ ] Calibrate the actual rear camera and validate motion estimation and historical stitching.
+- [ ] Evaluate steering-aware parking guidance and optional multi-camera surround view.
+- [ ] Develop local assistant functionality and optional ESP32/BLE transport.
+
+[Prioritized roadmap](docs/roadmap.md) · [Validation checklist](docs/validation.md) · [Release notes](docs/releases/) · [All development releases](https://github.com/muratkorayozkan/Vehicortex/releases)
 
 ## Target hardware
 
-Initial validation is planned on a Fiat Egea with an aftermarket Android head unit. Initial NWD/Allwinner hardware and Hiworld decoder observations are documented; camera coexistence and live data compatibility remain unverified. The architecture aims to remain vehicle-independent.
+Initial target: 2017 Fiat Egea, aftermarket K2401/NWD Allwinner head unit, reported Android API 29, 1024 × 600 physical display, Hiworld CAN decoder. Bench device: Samsung Galaxy A31, Android 12. The architecture aims to remain vehicle-independent; supported signals, actual camera coexistence and hardware compatibility must be verified.
 
-## Privacy
+## Privacy and safety
 
-This repository is public. Keep vehicle captures, vendor APKs, configuration exports, camera images and secrets out of commits.
+This repository is public. Do not commit vehicle captures, vendor APKs, configuration exports, camera images, signing keys or secrets. Launcher GPS journeys are optional and foreground-only; summaries store no raw coordinates. Media authorization is optional and notification contents are not stored or exported.
 
-## Safety
-
-Historical camera imagery is not a live view. Unobserved and stale regions must be clearly marked. Preserve the original live rear-camera display and do not rely on this project as a substitute for direct observation. Firmware experiments require verified device compatibility and a recovery path. Initial CAN integration is read-only.
+Historical camera imagery is not a live view. Unknown and stale data must remain distinguishable, and demo state must never be presented as actual vehicle data. Preserve the OEM rear-camera display and factory HOME recovery path. Initial vehicle integration is read-only; no vehicle actuation, firmware modification or safety certification is implied. Do not rely on Vehicortex as a substitute for the instrument cluster or direct observation.
 
 ## License
 
 Copyright (c) 2026 Murat Koray Özkan. All rights reserved.
 
 Vehicortex is proprietary software. No open-source license is granted. Third-party components remain subject to their respective licenses. See [LICENSE](LICENSE) for details.
-
