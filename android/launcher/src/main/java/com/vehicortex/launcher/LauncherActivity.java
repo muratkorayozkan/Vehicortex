@@ -1,6 +1,7 @@
 package com.vehicortex.launcher;
 
 import com.vehicortex.vehicle.VehicleState;
+import com.vehicortex.vehicle.OemDiscovery;
 import com.vehicortex.vehicle.VehicleReplay;
 
 import android.app.Activity;
@@ -636,6 +637,7 @@ public class LauncherActivity extends Activity {
             for(MediaController c:mm.getActiveSessions(new ComponentName(this,MediaAccess.class))){
                 String id=c.getPackageName();if(ids.contains(id))continue;ids.add(id);
                 try{names.add(getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(id,0)).toString());}catch(Exception e){names.add(id);}
+                if(OemDiscovery.radioCandidate(id))names.set(names.size()-1,tr("OEM radio candidate")+" · "+names.get(names.size()-1));
             }
         }catch(RuntimeException ignored){}
         new AlertDialog.Builder(this).setTitle(tr("Media source")).setItems(names.toArray(new String[0]),(d,w)->{prefs.edit().putString("media_source",ids.get(w)).apply();refreshMedia();}).show();
@@ -651,7 +653,10 @@ public class LauncherActivity extends Activity {
         if(controller!=null){try{PlaybackState state=controller.getPlaybackState();if(state!=null){playing=state.getState()==PlaybackState.STATE_PLAYING;actions=state.getActions();position=Math.max(0,state.getPosition());if(playing&&state.getLastPositionUpdateTime()>0)position+=Math.max(0,SystemClock.elapsedRealtime()-state.getLastPositionUpdateTime())*state.getPlaybackSpeed();}
             MediaMetadata m=controller.getMetadata();title=controller.getPackageName();
             if(m!=null){duration=m.getLong(MediaMetadata.METADATA_KEY_DURATION);String t=m.getString(MediaMetadata.METADATA_KEY_TITLE);if(t!=null&&!t.isEmpty())title=t;String a=m.getString(MediaMetadata.METADATA_KEY_ARTIST);sub=a==null?controller.getPackageName():a;art=m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);if(art==null)art=m.getBitmap(MediaMetadata.METADATA_KEY_ART);}
-        }catch(RuntimeException ignored){}}
+        }catch(RuntimeException ignored){}
+            if(OemDiscovery.radioCandidate(controller.getPackageName()))
+                sub=tr("OEM radio candidate")+" · "+(sub.equals("No active source")?controller.getPackageName():sub);
+        }
         updateText(mediaTitle,controller==null?tr(title):title);updateText(mediaSubtitle,controller==null?tr(sub):sub);if(art!=lastMediaArt){albumArt.setImageBitmap(art);lastMediaArt=art;}mediaProgress.setVisibility(duration>0?View.VISIBLE:View.GONE);if(duration>0)mediaProgress.setProgress((int)Math.min(1000,1000.0*position/duration));
         updateText(mediaPlay,playing?"Ⅱ":"▶");mediaPrevious.setEnabled((actions&PlaybackState.ACTION_SKIP_TO_PREVIOUS)!=0);mediaNext.setEnabled((actions&PlaybackState.ACTION_SKIP_TO_NEXT)!=0);
         mediaPlay.setEnabled((actions&(PlaybackState.ACTION_PLAY_PAUSE|(playing?PlaybackState.ACTION_PAUSE:PlaybackState.ACTION_PLAY)))!=0);

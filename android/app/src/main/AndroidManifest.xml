@@ -12,6 +12,8 @@
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
     <queries>
         <package android:name="com.nwd.kernel"/>
+        <package android:name="com.nwd.radio"/>
+        <package android:name="com.nwd.radioservice"/>
         <package android:name="com.nwd.backcar"/>
         <package android:name="com.nwd.setting.service"/>
         <package android:name="com.android.launcher"/>

@@ -1,5 +1,6 @@
 package com.vehicortex.inspector;
 import com.vehicortex.vehicle.VehicleState;
+import com.vehicortex.vehicle.OemDiscovery;
 
 import java.io.StringReader;
 import java.util.Random;
@@ -21,6 +22,23 @@ public final class OfflineCoreTest {
         }return out;
     }
     public static void main(String[] args)throws Exception{
+        OemDiscovery.Summary oem=new OemDiscovery.Summary();
+        expect(oem.families().isEmpty()&&oem.profile().startsWith("Unknown"),"empty OEM scan does not imply unsupported");
+        oem.observe("com.nwd.kernel");oem.observe("com.nwd.backcar");oem.observe("com.softwinner.awlogsettings");
+        expect(oem.profile().equals("NWD / Allwinner candidate"),"tentative vendor profile");
+        expect(oem.roles().contains(OemDiscovery.Role.KERNEL)&&oem.roles().contains(OemDiscovery.Role.REVERSE_CAMERA),"OEM role hints");
+        expect(!oem.roles().contains(OemDiscovery.Role.CAN_DECODER),"no inferred CAN availability");
+        expect(OemDiscovery.radioCandidate("com.nwd.radio")&&OemDiscovery.radioCandidate("com.nwd.radioservice"),"OEM radio candidates");
+        expect(!OemDiscovery.radioCandidate("com.nwdish.radio")&&!OemDiscovery.radioCandidate("com.example.radio")&&!OemDiscovery.radioCandidate(null),"reject unrelated radio packages");
+        expect(OemDiscovery.roles("com.nwd.media.scanner").contains(OemDiscovery.Role.MEDIA),"media hint");
+        expect(OemDiscovery.roles("com.hiworld.canbox").contains(OemDiscovery.Role.CAN_DECODER),"decoder name hint only");
+        VehicleState oemState=new VehicleState();
+        expect(oemState.read(VehicleState.Signal.SPEED,100)==null,"no OEM defaults or fabricated values");
+        expect(oemState.put(VehicleState.Signal.SPEED,12,VehicleState.Source.OEM,100),"future verified OEM sample");
+        expect(oemState.put(VehicleState.Signal.SPEED,10,VehicleState.Source.GPS,101)&&oemState.read(VehicleState.Signal.SPEED,101).source==VehicleState.Source.OEM,"OEM preferred over GPS estimate");
+        expect(oemState.read(VehicleState.Signal.SPEED,5101).source==VehicleState.Source.GPS,"stale OEM falls back to GPS");
+        expect(!VehicleState.demo().put(VehicleState.Signal.SPEED,12,VehicleState.Source.OEM,100),"OEM cannot enter demo");
+        expect(oemState.invalidate(VehicleState.Signal.SPEED,VehicleState.Source.OEM,102)&&!oemState.put(VehicleState.Signal.SPEED,12,VehicleState.Source.OEM,102),"OEM invalidation watermark");
         CanLog.Frame f=CanLog.parse("(1.25) can0 123#00A1FF");
         expect(f!=null&&f.time.equals("1.25")&&f.hex().equals("00A1FF"),"compact candump");
         expect(CanLog.parse("can0 18DAF110 [2] 01 ff").hex().equals("01FF"),"extended frame");

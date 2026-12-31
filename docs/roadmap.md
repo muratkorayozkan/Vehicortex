@@ -85,3 +85,11 @@ Prioritize Phase 1 and Phase 2 work while the vehicle is unavailable. Actual cam
 - Still open without hardware: local assistant command UI, full Inspector localization and preferences, navigation provider contract, further widget layout choices, full intrinsic calibration solver and alternative registration algorithms. Actual camera calibration, timestamp verification, CAN/OEM integration and runtime performance remain hardware-gated.
 
 - Released: [Launcher v0.4.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.4.0-dev-52977270745-1) (75 checks), [Inspector v0.10.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.10.0-dev-52977270756-1) (167 checks). Both Android build and lint succeeded; device verification pending.
+
+### OEM integration foundation — Inspector 0.11.0-dev / Launcher 0.5.0-dev
+
+- Added tentative OEM family and role classification, compact local JSON discovery summary, and OEM source provenance in shared state. Launcher identifies candidate OEM radio MediaSessions without assuming proprietary metadata formats.
+- Next stationary hardware gate: export the compact OEM summary; compare actual package/version and service declarations; inspect the existing radio's active MediaSession; confirm OEM rear-camera priority before any further integration.
+- Pending: verified passive Hiworld/NWD signal mapping, independent ELM327 comparison, read-only provider implementation, offline replay of verified captures, and enhanced vision tests. No root, vendor commands, firmware modification, vehicle actuation or automatic uploads.
+
+See [OEM integration research and validation](oem-integration.md).

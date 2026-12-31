@@ -5,7 +5,7 @@ import java.util.Locale;
 
 /** No transport or decoding assumptions. Every reading carries a source and monotonic timestamp. */
 public final class VehicleState {
-    public enum Source { GPS, CAN, OBD, MCU, DEMO }
+    public enum Source { GPS, CAN, OBD, MCU, DEMO, OEM }
     public enum Quality { REPORTED, ESTIMATED, SYNTHETIC }
     public enum Signal {
         SPEED("Speed","km/h",0,300), RPM("Engine","rpm",0,12000),
@@ -74,7 +74,7 @@ public final class VehicleState {
             return 1500;
         default:return MAX_AGE_MS;}
     }
-    private static final Source[] PRIORITY={Source.CAN,Source.MCU,Source.OBD,Source.GPS};
+    private static final Source[] PRIORITY={Source.CAN,Source.MCU,Source.OBD,Source.OEM,Source.GPS};
     public Reading read(Signal s,long now){
         EnumMap<Source,Reading> bySource=values.get(s);
         if(bySource==null)return null;

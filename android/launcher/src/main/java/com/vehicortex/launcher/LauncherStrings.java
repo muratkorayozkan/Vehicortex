@@ -8,7 +8,7 @@ final class LauncherStrings {
     private static final Map<String,String> TR=new HashMap<>();
     static {
         String[][] pairs={
-            {"Navigation","Navigasyon"},{"Music","Müzik"},{"Phone","Telefon"},{"Favorite","Favori"},{"Radio","Radyo"},{"Camera","Kamera"},
+            {"Navigation","Navigasyon"},{"Music","Müzik"},{"Phone","Telefon"},{"Favorite","Favori"},{"Radio","Radyo"},{"OEM radio candidate","OEM radyo adayı"},{"Camera","Kamera"},
             {"Applications","Uygulamalar"},{"Launcher settings","Launcher ayarları"},{"Vehicle data","Araç verileri"},{"GPS journeys","GPS yolculukları"},
             {"PARKED DEMO — NOT LIVE","PARK DEMOSU — CANLI DEĞİL"},{"Local assistant","Yerel asistan"},{"Screen saver","Ekran koruyucu"},
             {"Customize","Özelleştir"},{"Home","Ana ekran"},{"Apps","Uygulamalar"},{"Assistant","Asistan"},{"Inspector","Inspector"},{"Settings","Ayarlar"},

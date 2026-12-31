@@ -1,5 +1,6 @@
 package com.vehicortex.inspector;
 import android.app.Activity;
+import com.vehicortex.vehicle.OemDiscovery;
 import android.os.Bundle;
 import android.os.Build;
 import android.content.*;
@@ -16,7 +17,7 @@ import java.util.ArrayList;
 
 public class VehicleExplorer extends Activity {
     private TextView output;
-    private String inventory="",inventoryPreview="";
+    private String inventory="",inventoryPreview="",oemSummary="",pendingSummary="";
     private final StringBuilder events=new StringBuilder();
     private boolean registered;
     private final ArrayList<ApplicationInfo> vendors=new ArrayList<>();
@@ -50,6 +51,12 @@ public class VehicleExplorer extends Activity {
             Button jsonLocal=new Button(this);jsonLocal.setText("JSON → Downloads");jsonLocal.setAllCaps(false);local.addView(jsonLocal,new LinearLayout.LayoutParams(0,-2,1));jsonLocal.setOnClickListener(v->export(102,null));
             Button zipLocal=new Button(this);zipLocal.setText("APK ZIP → Downloads");zipLocal.setAllCaps(false);local.addView(zipLocal,new LinearLayout.LayoutParams(0,-2,1));zipLocal.setOnClickListener(v->export(103,null));
         }
+        Button summaryButton=new Button(this);summaryButton.setText("Save compact OEM summary");summaryButton.setAllCaps(false);l.addView(summaryButton);
+        summaryButton.setOnClickListener(v->{
+            if(scanning||oemSummary.isEmpty()){record("Wait for a completed package scan");return;}
+            if(Build.VERSION.SDK_INT>=29)ReportFiles.downloads(this,"Vehicortex-oem",".json","application/json",oemSummary);
+            else {pendingSummary=oemSummary;ReportFiles.choose(this,104,"Vehicortex-oem.json","application/json");}
+        });
         output=new TextView(this); output.setTextIsSelectable(true);
         ScrollView scroll=new ScrollView(this); scroll.addView(output); l.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(l);
@@ -64,6 +71,8 @@ public class VehicleExplorer extends Activity {
         new Thread(()->{
         StringBuilder s=new StringBuilder("Visible vendor/system package metadata; no service calls\n");
         ArrayList<ApplicationInfo> found=new ArrayList<>();JSONArray metadata=new JSONArray();
+        OemDiscovery.Summary hints=new OemDiscovery.Summary();
+        JSONArray candidates=new JSONArray();int candidateCount=0;
         String error=null;
         try{
         PackageManager pm=getPackageManager();
@@ -71,7 +80,18 @@ public class VehicleExplorer extends Activity {
         for(PackageInfo p:pm.getInstalledPackages(flags)){
             String n=p.packageName.toLowerCase(Locale.ROOT);
             boolean system=p.applicationInfo!=null&&(p.applicationInfo.flags&ApplicationInfo.FLAG_SYSTEM)!=0;
-            boolean vendor=n.contains("nwd")||n.contains("softwinner")||n.contains("allwinner")||n.contains("canbus")||n.contains("hiworld")||n.contains("canbox")||n.equals("com.android.launcher");
+            hints.observe(p.packageName);
+            OemDiscovery.Family family=OemDiscovery.family(p.packageName);
+            if(family!=OemDiscovery.Family.OTHER){
+                candidateCount++;
+                if(candidates.length()<100){JSONObject hint=new JSONObject();
+                    hint.put("package",p.packageName);hint.put("version",p.versionName==null?JSONObject.NULL:p.versionName);
+                    hint.put("system",system);hint.put("family",family.name());
+                    JSONArray roles=new JSONArray();for(OemDiscovery.Role role:OemDiscovery.roles(p.packageName))roles.put(role.name());
+                    hint.put("candidate_roles",roles);candidates.put(hint);
+                }
+            }
+            boolean vendor=family!=OemDiscovery.Family.OTHER||n.contains("nwd")||n.contains("softwinner")||n.contains("allwinner")||n.contains("canbus")||n.contains("hiworld")||n.contains("canbox")||n.equals("com.android.launcher");
             if(!vendor&&!(includeAll&&system))continue;
             if(vendor&&p.applicationInfo!=null)found.add(p.applicationInfo);
             int offset=s.length();
@@ -95,11 +115,20 @@ public class VehicleExplorer extends Activity {
             }catch(JSONException ignored){}
         }
         }catch(Exception e){error=e.getClass().getSimpleName();}
-        final String failure=error;final String report=s.toString();
+        String compact="",header="";
+        if(error==null)try{
+            JSONObject j=new JSONObject();j.put("schema_version",1);j.put("profile",hints.profile());
+            j.put("sdk",Build.VERSION.SDK_INT);j.put("hardware",Build.HARDWARE);j.put("model",Build.MODEL);
+            j.put("candidate_count",candidateCount);j.put("truncated",candidateCount>candidates.length());j.put("candidates",candidates);
+            j.put("verified_vehicle_transport",false);j.put("note","Package-name hints only; visibility may be restricted. No service calls or verified live vehicle signals.");
+            compact=j.toString(2);
+            header="OEM PROFILE: "+hints.profile()+"\nCandidate roles: "+hints.roles()+"\nVisible OEM packages: "+candidateCount+"\nNo verified vehicle data path; raw CAN unavailable.\n\n";
+        }catch(JSONException e){error="OEM summary generation failed";}
+        final String failure=error;final String report=header+s;final String summary=compact;
         runOnUiThread(()->{
             if(isDestroyed()||isFinishing())return;scanning=false;all.setEnabled(true);scanButton.setEnabled(true);
-            if(failure!=null){record("Package scan failed: "+failure);return;}
-            vendors.clear();vendors.addAll(found);packages=metadata;inventory=report;
+            if(failure!=null){inventory="";inventoryPreview="";oemSummary="";packages=new JSONArray();vendors.clear();record("Package scan failed: "+failure);return;}
+            vendors.clear();vendors.addAll(found);packages=metadata;inventory=report;oemSummary=summary;
             inventoryPreview=inventory.length()>30000?inventory.substring(0,30000)+"\n[Display truncated; saved TXT / JSON / ZIP retains the full inventory]":inventory;
             record("Package scan complete; visibility may be restricted");
         });
@@ -119,6 +148,7 @@ public class VehicleExplorer extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==104){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&!pendingSummary.isEmpty())ReportFiles.write(this,data.getData(),pendingSummary);pendingSummary="";return;}
         if(request<101||request>103||result!=RESULT_OK||data==null||data.getData()==null)return;
         export(request,data.getData());
     }
@@ -129,7 +159,7 @@ public class VehicleExplorer extends Activity {
         final String report=events+"\n"+inventory;
         final ArrayList<ApplicationInfo> apps=new ArrayList<>(vendors);
         String json;
-        try{JSONObject j=new JSONObject();j.put("schema_version",3);j.put("events",events.toString());j.put("packages",packages);json=j.toString(2);}catch(JSONException e){record("JSON error");return;}
+        try{JSONObject j=new JSONObject();j.put("schema_version",4);j.put("oem_summary",new JSONObject(oemSummary));j.put("events",events.toString());j.put("packages",packages);json=j.toString(2);}catch(JSONException e){record("JSON error");return;}
         final String jsonPayload=json; final String payload=request==102?json:report;
         exporting=true;record("Export started");
         new Thread(()->{

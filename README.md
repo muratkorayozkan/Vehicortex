@@ -24,7 +24,7 @@ The **Local Assistant** is an additional planned capability, currently represent
 
 Development and diagnostic laboratory for exploring hardware, validating vehicle inputs and evaluating camera-based algorithms.
 
-- Hardware discovery, device reports and local vendor APK/report export.
+- Hardware discovery, device reports and local vendor APK/report export. Development source adds a compact OEM candidate summary (NWD, Allwinner and Hiworld software hints).
 - Camera discovery, foreground camera viewer and diagnostics.
 - Offline classic CAN log analysis and standard OBD-II response candidates.
 - Simulated vehicle telemetry, timestamped CSV recording/replay, bounded local session history and local geometry profiles.
@@ -42,7 +42,7 @@ Standalone, user-selectable Android launcher designed for widescreen vehicle dis
 - Typed model for 31 vehicle signals, including engine, fuel, temperature, battery, steering, reversing, lighting, openings, tyre and parking data. Unavailable or stale live data is shown as unknown.
 - Isolated parked visual demonstration and shared synthetic scenario playback of headlights, indicators, brake/reverse lamps, doors and trunk. Passive live status is intended to update during travel once the signals are verified; no vehicle control commands are implemented.
 - Optional, explicitly labeled GPS speed and foreground-only journey summaries stored locally.
-- Compatible Android media session metadata, album art, playback controls, preferred media-source selection and media volume.
+- Compatible Android media session metadata, album art, playback controls, preferred media-source selection and media volume. Development source labels candidate OEM radio sessions.
 - Wi-Fi/network, Bluetooth and GPS status; light, dark and time-based automatic themes.
 - Configurable app shortcuts, searchable application drawer, Android widget hosting, clock/screen saver, and shortcuts to navigation, radio, camera, Inspector and Local Assistant.
 
@@ -111,6 +111,8 @@ Arrows show code dependencies and feature relationships, not runtime communicati
 [Platform architecture](docs/architecture.md)
 
 ## Latest development source
+
+- Inspector **v0.11.0-dev** / Launcher **v0.5.0-dev**: read-only OEM discovery foundation, compact report, candidate radio session identification and future OEM source provenance. Hardware validation pending. [OEM research and validation](docs/oem-integration.md).
 
 - Launcher **v0.4.1-dev**: reduces redundant cockpit refresh events; published after the full automated quality gate passed.
 
