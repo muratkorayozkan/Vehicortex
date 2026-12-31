@@ -20,6 +20,9 @@ public class CameraProbe extends Activity implements TextureView.SurfaceTextureL
     private TextureView texture;
     private TextView status;
     private boolean active;
+    private boolean viewer;
+    private boolean permissionAsked;
+    private boolean suspended;
     private boolean requested;
     private android.view.View cover;
     private android.widget.FrameLayout previewFrame;
@@ -38,7 +41,7 @@ public class CameraProbe extends Activity implements TextureView.SurfaceTextureL
     private final Runnable tick = new Runnable() {
         public void run() {
             long now=SystemClock.elapsedRealtime();
-            if(camera!=null && now-openedAt>=20000){requested=false;error="20-second diagnostic session ended";release();}
+            if(!viewer && camera!=null && now-openedAt>=20000){requested=false;error="20-second diagnostic session ended";release();}
             fps=CameraDiagnostics.rate(camera!=null,frames,sampleFrames,now,lastSample);
             sampleFrames=frames;lastSample=now;
             refreshStatus();
@@ -51,7 +54,7 @@ public class CameraProbe extends Activity implements TextureView.SurfaceTextureL
     }
     private String diagnosticReport(){return statusText()+"\n"+params+"\n"+log;}
     private void refreshStatus(){
-        if(status!=null)status.setText(statusText());
+        if(status!=null){if(viewer){boolean live=CameraDiagnostics.recentChanging(camera!=null,SystemClock.elapsedRealtime(),lastFrame,lastChange);status.setText(live?"":(error.isEmpty()?"Camera image unavailable":error));status.setVisibility(live?android.view.View.GONE:android.view.View.VISIBLE);}else status.setText(statusText());}
         if(cover!=null)cover.setVisibility(CameraDiagnostics.recentChanging(camera!=null,
                 SystemClock.elapsedRealtime(),lastFrame,lastChange)?android.view.View.GONE:android.view.View.VISIBLE);
     }
@@ -61,8 +64,10 @@ public class CameraProbe extends Activity implements TextureView.SurfaceTextureL
     }
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
+        viewer=getIntent().getBooleanExtra("viewer",false);
         LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
         status=new TextView(this);layout.addView(status);
+        if(viewer){LinearLayout controls=new LinearLayout(this);layout.addView(controls);action(controls,"Back",v->finish());}else{
         LinearLayout session=new LinearLayout(this);layout.addView(session);
         action(session,"Start camera (parked only)",v->{requested=true;if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.CAMERA},1);else startPreview();});
         action(session,"Release camera",v->{requested=false;release();});
@@ -76,6 +81,7 @@ public class CameraProbe extends Activity implements TextureView.SurfaceTextureL
         });
         action(reports,"Save TXT",v->{requested=false;release();ReportFiles.choose(this,82,"Vehicortex-camera.txt","text/plain");});
         if(android.os.Build.VERSION.SDK_INT>=29)action(reports,"Downloads",v->{requested=false;release();ReportFiles.downloads(this,"Vehicortex-camera",".txt","text/plain",diagnosticReport());});
+        }
         texture=new TextureView(this);texture.setSurfaceTextureListener(this);
         previewFrame=new android.widget.FrameLayout(this);
         previewFrame.setBackgroundColor(android.graphics.Color.BLACK);
@@ -97,11 +103,12 @@ public class CameraProbe extends Activity implements TextureView.SurfaceTextureL
     }
     @Override protected void onResume() {
         super.onResume(); active=true; event("onResume"); lastSample=0; handler.post(tick);
-        requested=false;
+        requested=viewer&&!suspended;
+        if(requested&&checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED&&!permissionAsked){permissionAsked=true;requestPermissions(new String[]{Manifest.permission.CAMERA},1);}else startPreview();
     }
     @Override public void onRequestPermissionsResult(int r,String[] p,int[] g) {
         super.onRequestPermissionsResult(r,p,g);
-        if(r==1 && g.length>0 && g[0]==PackageManager.PERMISSION_GRANTED) error="Permission granted. Tap Start camera again." ;
+        if(r==1 && g.length>0 && g[0]==PackageManager.PERMISSION_GRANTED){if(viewer){requested=!suspended;error="";startPreview();}else error="Permission granted. Tap Start camera again.";}
         else error="Camera permission denied";
         refreshStatus();
     }
@@ -143,13 +150,14 @@ public class CameraProbe extends Activity implements TextureView.SurfaceTextureL
         }
         fps=0;lastSample=0;sampleFrames=frames;refreshStatus();
     }
-    @Override protected void onPause(){requested=false;active=false;handler.removeCallbacks(tick);event("onPause frames="+frames+" changes="+changed);release();super.onPause();}
+    @Override protected void onPause(){if(viewer&&camera!=null)suspended=true;requested=false;active=false;handler.removeCallbacks(tick);event("onPause frames="+frames+" changes="+changed);release();super.onPause();}
     @Override public void onSurfaceTextureAvailable(SurfaceTexture s,int w,int h){startPreview();}
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture s,int w,int h){}
-    @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture s){requested=false;release();return true;}
+    @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture s){if(viewer&&camera!=null)suspended=true;requested=false;release();return true;}
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
-        if(!focused){requested=false;release();}
+        if(!focused){if(viewer&&camera!=null){suspended=true;error="Camera released. Reopen Camera to view again.";}requested=false;release();}
+        else if(viewer&&!suspended&&active){requested=true;startPreview();}
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
