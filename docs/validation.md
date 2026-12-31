@@ -97,7 +97,7 @@ ESP32 BLE/GATT communication is explicitly deferred. Live CAN/OBD acquisition, v
 - [x] Source: four top-level choices, explicit Home/Back, on-demand hardware report collection, six existing module entries, empty Local Assistant.
 - [x] Source: direct Camera viewer (no diagnostic controls or 20-second diagnostic cap), conservative stale cover and release on extended unverified signal; suspend on focus loss/error, no automatic reacquisition after release. OEM priority is not established.
 - [x] Source: core and vision Java libraries, Inspector package ID unchanged, independent compilation in the host regression script, launcher directory reserved without an active HOME registration.
-- [ ] CI: independent library compilation, offline suite, Android debug build and lint, version-specific prerelease.
+- [x] CI run 52943351255: independent Java library compilation, all 147 offline core checks, Android assembleDebug and lintDebug passed; [v0.8.0-dev prerelease published](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.8.0-dev-52943351255-1).
 - [ ] A31 1024×600: fresh launch, all four entries, submenu Back/Home, configuration change, permission grant/deny, direct preview beyond 20 seconds with changing samples, stale/unavailable state, release on background and return; Camera Probe retains original timeout and reports.
 - [ ] K2401 stationary: establish real camera feed, orientation, latency and OEM reverse-view coexistence; test before any road use. Continuous supply and camera source remain vehicle-side prerequisites.
 - [ ] Launcher: standalone app and role acceptance/rollback on K2401; factory launcher remains installed.
