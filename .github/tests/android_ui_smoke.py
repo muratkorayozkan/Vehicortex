@@ -321,6 +321,22 @@ def launcher_preferences():
     expect("CAN offline", prefix=True)
 
 
+def system_problem(expected_pid):
+    """Distinguish a dead/restarted Android framework from a failed UI assertion."""
+    try:
+        log = adb("logcat", "-b", "crash", "-d", "-s", "AndroidRuntime:E")
+        if "*** FATAL EXCEPTION IN SYSTEM PROCESS" in log:
+            return "Android framework fatal crash (see crash log)"
+        pid = shell("pidof", "system_server")
+        if not pid or pid != expected_pid:
+            return f"Android system_server restarted/disappeared: {expected_pid} -> {pid}"
+        if "Service package: found" not in shell("service", "check", "package"):
+            return "Android package service unavailable"
+    except (subprocess.SubprocessError, OSError) as e:
+        return f"Android framework health check failed: {e}"
+    return None
+
+
 def has_app_crash():
     log = adb("logcat", "-d", "-s", "AndroidRuntime:E")
     return re.search(r"Process: com\.vehicortex\.(inspector|launcher),", log) is not None
@@ -333,7 +349,12 @@ def capture_failure(name):
     except Exception:
         pass
     try:
-        (OUT / f"{name}-crash.txt").write_text(adb("logcat", "-d", "-s", "AndroidRuntime:E"))
+        (OUT / f"{name}-crash.txt").write_text(adb("logcat", "-b", "crash", "-d", "-s", "AndroidRuntime:E"))
+    except Exception:
+        pass
+    try:
+        (OUT / f"{name}-system.txt").write_text(
+            adb("logcat", "-b", "main", "-b", "system", "-b", "crash", "-d", "-t", "2000"))
     except Exception:
         pass
 
@@ -347,35 +368,55 @@ def main():
     sdk = shell("getprop", "ro.build.version.sdk")
     require(sdk == os.environ.get("ANDROID_API"), f"Unexpected API: {sdk}")
     require("Override size: 1024x600" in shell("wm", "size"), "Target resolution was not applied")
+    system_pid = shell("pidof", "system_server")
+    require(system_pid.isdigit(), "Android system_server is not ready")
     suite = ET.Element("testsuite", name=f"Vehicortex UI API {sdk}")
     cases = [inspector_home, inspector_dashboard, inspector_can_replay, inspector_can_comparison, inspector_can_trials, inspector_vision,
              launcher_navigation, launcher_scenario, launcher_preferences]
     failures = 0
+    blocked = 0
+    passed = 0
+    framework_failure = None
     lines = [f"### Android API {sdk} — 1024×600 UI regressions", "", "| Test | Result |", "|---|---|"]
     try:
         for case in cases:
             start = time.monotonic()
             entry = ET.SubElement(suite, "testcase", name=case.__name__, classname="vehicortex.ui")
-            try:
-                reset_app()
-                case()
-                require(not has_app_crash(), "AndroidRuntime crash detected")
-                result = "PASS"
-            except Exception as e:
-                failures += 1
-                failure = ET.SubElement(entry, "failure", message=str(e))
-                failure.text = traceback.format_exc()
-                capture_failure(case.__name__)
-                result = "FAIL"
-                print(failure.text, flush=True)
+            if framework_failure:
+                blocked += 1
+                ET.SubElement(entry, "skipped", message="Blocked by Android framework failure")
+                result = "BLOCKED (framework)"
+            else:
+                try:
+                    framework_failure = system_problem(system_pid)
+                    require(not framework_failure, framework_failure)
+                    reset_app()
+                    case()
+                    framework_failure = system_problem(system_pid)
+                    require(not framework_failure, framework_failure)
+                    require(not has_app_crash(), "AndroidRuntime crash detected")
+                    result = "PASS"
+                    passed += 1
+                except Exception as e:
+                    failures += 1
+                    # Preserve the first crash and stop cascading false UI failures.
+                    framework_failure = framework_failure or system_problem(system_pid)
+                    failure = ET.SubElement(entry, "failure", message=framework_failure or str(e))
+                    failure.text = traceback.format_exc()
+                    capture_failure(case.__name__)
+                    result = "FAIL (framework)" if framework_failure else "FAIL"
+                    if framework_failure:
+                        print(framework_failure, flush=True)
+                    print(failure.text, flush=True)
             entry.set("time", f"{time.monotonic() - start:.2f}")
             lines.append(f"| {case.__name__} | {result} |")
             print(f"{result}: {case.__name__}", flush=True)
     finally:
         suite.set("tests", str(len(cases)))
         suite.set("failures", str(failures))
+        suite.set("skipped", str(blocked))
         ET.ElementTree(suite).write(OUT / "junit.xml", encoding="utf-8", xml_declaration=True)
-        lines.append(f"\n**{len(cases)-failures}/{len(cases)} passed**\n")
+        lines.append(f"\n**{passed}/{len(cases)} passed; {failures} failed; {blocked} blocked**\n")
         summary = "\n".join(lines)
         (OUT / "summary.md").write_text(summary, encoding="utf-8")
         if os.environ.get("GITHUB_STEP_SUMMARY"):

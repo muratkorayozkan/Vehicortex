@@ -14,6 +14,7 @@ on:
       - 'android/**'
       - '.github/workflows/android-emulator-smoke.yml'
       - '.github/tests/android_ui_smoke.py'
+      - '.github/tests/test_android_ui_smoke.py'
       - '.github/workflows/android-inspector.yml'
       - '.github/workflows/android-launcher.yml'
 permissions:
@@ -40,7 +41,7 @@ jobs:
           gradle-version: '8.9'
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools emulator platforms;android-35 build-tools;35.0.0 system-images;android-${{ matrix.api }};google_apis;x86_64'
+          packages: 'platform-tools emulator platforms;android-35 build-tools;35.0.0 system-images;android-${{ matrix.api }};default;x86_64'
       - name: Install emulator runtime libraries (Ubuntu 24.04)
         shell: bash
         run: |
@@ -50,6 +51,8 @@ jobs:
             libpulse0 libasound2t64 libnss3 libgl1 libegl1 libgbm1 \
             libx11-6 libxcb1 libxcomposite1 libxcursor1 libxi6 libxrandr2 \
             libxtst6 libxdamage1 libxfixes3 libxkbcommon-x11-0 libxcb-cursor0
+      - name: Test UI report and crash detection
+        run: python3 -m unittest discover -s .github/tests -p test_android_ui_smoke.py
       - name: Build debug APKs
         working-directory: android
         run: gradle --no-daemon :app:assembleDebug :launcher:assembleDebug
@@ -74,14 +77,19 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           avd_name="vehicortex-api${ANDROID_API}"
           avd_path="$ANDROID_AVD_HOME/$avd_name.avd"
-          printf 'no\n' | avdmanager create avd --force -n "$avd_name" -k "system-images;android-${ANDROID_API};google_apis;x86_64" --path "$avd_path" --device pixel_2
+          printf 'no\n' | avdmanager create avd --force -n "$avd_name" -k "system-images;android-${ANDROID_API};default;x86_64" --path "$avd_path" --device pixel_2
           test -s "$avd_path/config.ini"
+          # These APKs use standard Android APIs; Google background configuration
+          # updates are unnecessary and previously crashed API 29 system_server.
+          # Avoid a tiny default Dalvik heap and reserve sufficient guest memory.
+          sed -i '/^hw.ramSize=/d; /^vm.heapSize=/d' "$avd_path/config.ini"
+          printf '\nhw.ramSize=3072\nvm.heapSize=256\n' >> "$avd_path/config.ini"
           # Some cmdline-tools versions place the index outside the requested data directory.
           # Register the verified AVD explicitly where the emulator will look for it.
           printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$avd_path" "$ANDROID_API" > "$ANDROID_AVD_HOME/$avd_name.ini"
           "$emulator_bin" -list-avds | grep -Fx "$avd_name"
           "$adb_bin" start-server
-          nohup "$emulator_bin" -avd "$avd_name" -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader </dev/null >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          nohup "$emulator_bin" -avd "$avd_name" -port 5554 -memory 3072 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader </dev/null >"$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
           deadline=$((SECONDS + 420))
           while (( SECONDS < deadline )); do
@@ -93,6 +101,9 @@ jobs:
             if [[ "$(timeout 8 "$adb_bin" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
               echo "API $ANDROID_API emulator ready"
               "$adb_bin" devices -l
+              "$adb_bin" shell getprop dalvik.vm.heapsize
+              "$adb_bin" shell getprop dalvik.vm.heapgrowthlimit
+              "$adb_bin" shell pidof system_server
               exit 0
             fi
             sleep 3

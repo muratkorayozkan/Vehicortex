@@ -1,0 +1,109 @@
+"""Host-side regression tests for the emulator harness (no ADB/device required)."""
+import contextlib
+import io
+import os
+import subprocess
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from unittest.mock import patch
+
+import android_ui_smoke as smoke
+
+
+class FrameworkHealthTests(unittest.TestCase):
+    def test_healthy(self):
+        with patch.object(smoke, "adb", return_value=""), patch.object(
+            smoke, "shell", side_effect=["1911", "Service package: found"]
+        ):
+            self.assertIsNone(smoke.system_problem("1911"))
+
+    def test_system_oom(self):
+        log = "*** FATAL EXCEPTION IN SYSTEM PROCESS: Thread-116\njava.lang.OutOfMemoryError"
+        with patch.object(smoke, "adb", return_value=log):
+            self.assertIn("framework fatal crash", smoke.system_problem("1911"))
+
+    def test_restart(self):
+        with patch.object(smoke, "adb", return_value=""), patch.object(
+            smoke, "shell", return_value="2020"
+        ):
+            self.assertIn("restarted", smoke.system_problem("1911"))
+
+    def test_service_unavailable(self):
+        with patch.object(smoke, "adb", return_value=""), patch.object(
+            smoke, "shell", side_effect=["1911", "Service package: not found"]
+        ):
+            self.assertIn("package service unavailable", smoke.system_problem("1911"))
+
+    def test_adb_failure(self):
+        with patch.object(smoke, "adb", side_effect=subprocess.TimeoutExpired("adb", 30)):
+            self.assertIn("health check failed", smoke.system_problem("1911"))
+
+    def test_app_crash_is_not_system_crash(self):
+        with patch.object(smoke, "adb", return_value="Process: com.vehicortex.inspector, PID: 123"), patch.object(
+            smoke, "shell", side_effect=["1911", "Service package: found"]
+        ):
+            self.assertIsNone(smoke.system_problem("1911"))
+            self.assertTrue(smoke.has_app_crash())
+
+
+class ReportingTests(unittest.TestCase):
+    def run_suite(self, app_failure=False, framework_failure=False):
+        cases = ("inspector_home", "inspector_dashboard", "inspector_can_replay",
+                 "inspector_can_comparison", "inspector_can_trials", "inspector_vision",
+                 "launcher_navigation", "launcher_scenario", "launcher_preferences")
+        calls = []
+
+        def shell(*args):
+            return {("getprop", "ro.kernel.qemu"): "1",
+                    ("getprop", "ro.build.version.sdk"): "29",
+                    ("wm", "size"): "Override size: 1024x600",
+                    ("pidof", "system_server"): "1911"}.get(args, "")
+
+        def fn(name):
+            def scenario():
+                calls.append(name)
+                if name == "inspector_dashboard" and (app_failure or framework_failure):
+                    raise AssertionError("UI unreachable")
+            scenario.__name__ = name
+            return scenario
+
+        def health(_):
+            if framework_failure and "inspector_dashboard" in calls:
+                return "Android framework fatal crash"
+            return None
+
+        with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
+            stack.enter_context(patch.dict(os.environ, {"ANDROID_SERIAL": "emulator-5554", "ANDROID_API": "29", "GITHUB_STEP_SUMMARY": ""}))
+            stack.enter_context(patch.object(smoke, "OUT", Path(tmp)))
+            for name in cases:
+                stack.enter_context(patch.object(smoke, name, fn(name)))
+            for name, kwargs in (("shell", {"side_effect": shell}), ("system_problem", {"side_effect": health}),
+                                 ("reset_app", {}), ("has_app_crash", {"return_value": False}), ("capture_failure", {})):
+                stack.enter_context(patch.object(smoke, name, **kwargs))
+            stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+            code = smoke.main()
+            root = ET.parse(Path(tmp) / "junit.xml").getroot()
+            summary = (Path(tmp) / "summary.md").read_text()
+        return code, root, summary, calls
+
+    def test_pass(self):
+        code, root, summary, calls = self.run_suite()
+        self.assertEqual((code, root.get("failures"), root.get("skipped"), len(calls)), (0, "0", "0", 9))
+        self.assertIn("9/9 passed", summary)
+
+    def test_real_ui_failure_remains_failure(self):
+        code, root, summary, calls = self.run_suite(app_failure=True)
+        self.assertEqual((code, root.get("failures"), root.get("skipped"), len(calls)), (1, "1", "0", 9))
+        self.assertIn("8/9 passed", summary)
+
+    def test_framework_failure_blocks_remaining_cases_and_fails_gate(self):
+        code, root, summary, calls = self.run_suite(framework_failure=True)
+        self.assertEqual((code, root.get("failures"), root.get("skipped"), len(calls)), (1, "1", "7", 2))
+        self.assertIn("1/9 passed; 1 failed; 7 blocked", summary)
+        self.assertIn("Android framework fatal crash", root.find("testcase/failure").get("message"))
+
+
+if __name__ == "__main__":
+    unittest.main()
