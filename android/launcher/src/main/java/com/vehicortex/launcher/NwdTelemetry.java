@@ -65,7 +65,7 @@ final class NwdTelemetry {
         if((doorPacketAt<0||now-doorPacketAt>VehicleState.MAX_AGE_MS)&&NwdSignals.binary(doors)!=null)NwdSignals.snapshot(state,VehicleState.Signal.OPENINGS,doors,now);
     }
     private final BroadcastReceiver receiver=new BroadcastReceiver(){
-        @Override public void onReceive(Context ignored,Intent i){
+        @Override public void onReceive(Context context,Intent i){
             if(!enabled||isInitialStickyBroadcast()||i==null)return;
             long now=SystemClock.elapsedRealtime();
             try{
