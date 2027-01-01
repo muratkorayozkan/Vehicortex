@@ -1,6 +1,6 @@
 # Vehicortex Launcher
 
-Independent Android APK, package `com.vehicortex.launcher`, development version 0.10.0-dev. Inspector remains a separate app.
+Independent Android APK, package `com.vehicortex.launcher`, [development version 0.10.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.10.0-dev-53170503933-1). Inspector remains a separate app.
 
 ## Dashboard
 - Vehicle-first dashboard: an original Egea-inspired dynamic schematic above speed/RPM, dedicated outside-temperature reading, four configurable metric cards (tap for full vehicle data; long press to replace). All vehicle fields are unavailable until measured. GPS can optionally provide labeled speed estimates only.
@@ -18,12 +18,18 @@ Independent Android APK, package `com.vehicortex.launcher`, development version 
 
 ## 0.9.0-dev additions
 - Compact bottom icon dock: dedicated Navigation and Media pages preserve settings, saved destinations and controls; Radio and Camera remain shortcuts.
-- Read-only K2401/Hiworld OEM adapter for illumination, aggregate openings, individual front doors and reverse events; observed steering-key diagnostics never re-dispatch keys. Actual non-privileged APK receive/read access is pending physical validation. Unverified signals remain unknown. Disable OEM display data in settings. See [OEM integration](../../docs/oem-integration.md).
+- Read-only K2401/Hiworld OEM adapter for illumination, aggregate openings, individual front doors and reverse events; observed steering-key diagnostics never re-dispatch keys. Non-privileged APK reception of general illumination and aggregate openings was verified on the target; positional door, reverse and steering-key reception remain unverified. Unverified signals remain unknown. Disable OEM display data in settings. See [OEM integration](../../docs/oem-integration.md).
 
 ## 0.10.0-dev additions
-- Eight-icon dock remains; Phone/Favorite tiles removed. Animated front-door illustration remains display-only; OEM package routing and valid positional packet count are visible for diagnostics. Direct packet delivery still requires parked validation.
-- Outside temperature accepts explicit OEM Celsius/Fahrenheit status text; display expires after five minutes. Initial and updated readings require head-unit verification.
+- Eight-icon dock remains; Phone/Favorite tiles removed. Animated front-door illustration remains display-only; OEM package routing and valid positional packet count are visible for diagnostics. No valid positional packet arrived in the parked test, including after a temporary recipient-list change and reboot; the OEM configuration was restored.
+- Outside temperature accepts explicit OEM Celsius/Fahrenheit status text; display expires after five minutes. An OEM temperature and its startup broadcast were observed, but no usable outside-temperature sample reached the running app in the trial.
 - Independent vehicle Trip A/B fields for distance, average fuel consumption, average speed and elapsed time; a user-initiated factory-menu shortcut where supported. Unknown values stay unavailable until a passive data source is verified. No trip resets or vehicle commands.
+
+## Validation status
+
+- [CI run](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53170503933): 159 Launcher policy checks, APK build and lint, and both Android 10/12 landscape UI regressions passed.
+- Parked K2401 head-unit trial: installation and launch, 1024 × 600 layout, illumination and aggregate openings passed. Individual door positions, outside temperature and Trip A/B transport remain unverified. OEM HOME replacement and rollback were not tested. See [OEM investigation](../../docs/oem-integration.md).
+- Further vehicle testing is deferred until the next parked session. Unknown signals remain unavailable.
 
 ## Build
 From `android/`, JDK 17, Gradle 8.9, Android SDK 35:

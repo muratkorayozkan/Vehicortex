@@ -2,7 +2,7 @@
 
 ![Vehicortex — automotive intelligence platform](assets/brand/vehicortex-cover.svg)
 
-![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-lightgrey) ![Status](https://img.shields.io/badge/status-R%26D-blue) ![Target](https://img.shields.io/badge/target-Android-3DDC84) ![Inspector](https://img.shields.io/badge/Inspector-v0.14.0--dev-5C3EE8) ![Launcher](https://img.shields.io/badge/Launcher-v0.10.0--dev-087E8B)
+![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-lightgrey) ![Status](https://img.shields.io/badge/status-R%26D-blue) ![Target](https://img.shields.io/badge/target-Android-3DDC84) ![Inspector](https://img.shields.io/badge/Inspector-v0.15.0--dev-5C3EE8) ![Launcher](https://img.shields.io/badge/Launcher-v0.10.0--dev-087E8B)
 
 **The intelligence behind your vehicle.**
 
@@ -16,7 +16,7 @@ One repository, one main branch, two independently installable Android applicati
 | --- | --- | --- |
 | **Vehicortex Platform** | Shared vehicle data, diagnostics, vision and integration architecture | Active R&D |
 | **Vehicortex Inspector** | Hardware discovery, diagnostics and vision research laboratory | [v0.15.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.15.0-dev-53127861423-1) |
-| **Vehicortex Launcher** | Vehicle-oriented Android home screen and digital cockpit | [Launcher prereleases](https://github.com/muratkorayozkan/Vehicortex/releases) |
+| **Vehicortex Launcher** | Vehicle-oriented Android home screen and digital cockpit | [v0.10.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.10.0-dev-53170503933-1) |
 
 The **Local Assistant** is an additional planned capability, currently represented by an empty menu in both applications, not a third APK.
 
@@ -38,17 +38,17 @@ Development and diagnostic laboratory for exploring hardware, validating vehicle
 
 Standalone, user-selectable Android launcher designed for widescreen vehicle displays, with a responsive layout targeting 1024 × 600.
 
-- Digital speed and RPM gauges, vehicle status schematic and two or four configurable instrumentation cards.
-- Typed model for 33 vehicle signals, including engine, fuel, temperature, battery, steering, reversing, lighting, openings, tyre and parking data. Unavailable or stale live data is shown as unknown; development source distinguishes per-signal availability reasons.
+- Vehicle-first cockpit with an original Fiat Egea-inspired dynamic illustration above speed and RPM gauges, responsive landscape sizing, dedicated outside temperature, and two or four configurable instrumentation cards.
+- Typed model for 41 vehicle signals, including engine, fuel, temperatures, battery, steering, reversing, lighting, openings, tyres, parking data and independent OEM Trip A/B fields. Unavailable or stale readings remain unknown, with source and availability diagnostics.
 - Isolated parked visual demonstration and shared synthetic scenario playback of headlights, indicators, brake/reverse lamps, doors and trunk. Passive live status is intended to update during travel once the signals are verified; no vehicle control commands are implemented.
 - Optional, explicitly labeled GPS speed and foreground-only journey summaries stored locally.
 - Compatible Android media session metadata, album art, playback controls, preferred media-source selection and media volume. Development source labels candidate OEM radio sessions and uses supplied display metadata.
 - Wi-Fi/network, Bluetooth and GPS status; light, dark and time-based automatic themes.
-- Configurable app shortcuts, searchable application drawer, Android widget hosting, clock/screen saver, and shortcuts to navigation, radio, camera, Inspector and Local Assistant.
+- Eight-icon bottom dock (Apps, Navigation, Media, Radio, Camera, Assistant, Inspector and Settings), searchable application drawer, Android widget hosting, and clock/screen saver.
 
-Raw CAN/OBD/MCU live telemetry and direct camera integration are not yet established. Development Launcher 0.10.0-dev builds on the experimental read-only K2401/Hiworld OEM adapter and compact icon dock with an original Egea-inspired vehicle-first cockpit, OEM outside-temperature parsing and Trip A/B placeholders. General illumination was observed in the head-unit app; positional door delivery, temperature reception, trip transport and final head-unit compatibility require physical verification. Launcher does not replace the factory HOME app automatically.
+Raw CAN/OBD/MCU live telemetry and direct camera integration are not yet established. Launcher 0.10.0-dev was installed and launched on the target K2401 head unit as a regular app. The read-only OEM adapter displays general illumination and aggregate openings. Individual front-door packet delivery remains unresolved; OEM outside-temperature reception and Trip A/B transport are not yet verified in the Launcher. Trip A/B remains separate from the GPS journey recorder; no trip resets or vehicle commands. See [parked test findings](docs/oem-integration.md#parked-verification-and-candidate-data-paths-0100-dev). Launcher does not replace the factory HOME app automatically.
 
-[Launcher build and user guide](android/launcher/README.md) · [Launcher releases](https://github.com/muratkorayozkan/Vehicortex/releases)
+[Launcher build and user guide](android/launcher/README.md) · [Launcher v0.10.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.10.0-dev-53170503933-1)
 
 ## Platform development
 
@@ -112,7 +112,7 @@ Arrows show code dependencies and feature relationships, not runtime communicati
 
 ## Latest development source
 
-- Launcher **v0.10.0-dev**: vehicle-first cockpit, dynamic door illustration, outside-temperature parser, positional packet diagnostics and separate OEM Trip A/B view. See [release notes](docs/releases/launcher/0.10.0-dev.md); physical validation pending.
+- Launcher **v0.10.0-dev**: vehicle-first cockpit, dynamic door illustration, outside-temperature parser, positional packet diagnostics and separate OEM Trip A/B view. [Release notes](docs/releases/launcher/0.10.0-dev.md) · [Android CI passed](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53170503933) · parked head-unit validation partially complete.
 - Launcher **v0.9.0-dev**: experimental OEM illumination, opening and front-door indicators, reverse events, steering-key observation and bottom icon dock with dedicated Media/Navigation pages. Android CI and physical APK validation pending.
 
 - Inspector **v0.15.0-dev**: bounded feature-assisted registration with independent wide-overlap validation, minor synthetic viewpoint perturbations, detailed rejection diagnostics and a feature benchmark. [Android CI passed](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53127861423); private five-frame camera retest pending.
@@ -132,16 +132,28 @@ Arrows show code dependencies and feature relationships, not runtime communicati
 - Launcher **v0.4.0-dev**: shared synthetic replay, source provenance and freshness, selectable card count, media source, journey period and distance chart.
 - Launcher **v0.3.0-dev**: Turkish/English UI, display scale, vehicle colors, improved per-signal schematic, locally saved map-search destinations, structured GPS summaries and CSV export; shared source-aware vehicle-state API.
 
-Both development prereleases passed automated build, lint and host regression checks, and the landscape UI regression matrix passed across API 29 and 31 ([CI results](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53122982568)). Physical-device validation remains pending.
+The current development APKs passed automated build, lint and host regression checks, and the 1024 × 600 landscape UI matrix passed on API 29 and 31 ([latest CI results](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53170503933)). This verifies software regressions, not all physical vehicle data paths.
 
 ## Development status
 
 | Component | Automated checks | Android build & lint | Physical head-unit validation |
 | --- | --- | --- | --- |
 | Inspector v0.15.0-dev | 298 passed | Passed | Pending |
-| Launcher v0.8.0-dev | 94 passed | Passed | Pending |
+| Launcher v0.10.0-dev | 159 passed | Passed | Partial |
 
-Earlier Inspector builds were bench-tested on an Android 12 (API 31) test device. Latest Launcher device validation and final head-unit compatibility remain pending. This project is experimental, not a production driving aid.
+### Parked head-unit validation — Launcher v0.10.0-dev
+
+| Feature | Observed result |
+| --- | --- |
+| Installation / launch / landscape layout | Passed on the 1024 × 600 target display; vehicle graphic, speed/RPM gauges, metrics and dock visible. |
+| General illumination | Passed; distinguishes general on/off only, not low from high beam. |
+| Aggregate opening | Passed; door open/close events reached Launcher. |
+| Individual front-door data | Not received; OEM logs show the actual front-door state but Launcher received zero valid positional packets, including after a temporary recipient-list change and reboot. Original configuration restored. |
+| Outside temperature | OEM display and startup broadcast observed; no usable reading received by the Launcher in the trial. |
+| Vehicle Trip A/B | UI available; passive transport not verified. |
+| Speed, RPM, reverse, steering and remaining signals | Physical validation pending or unverified; no fabricated data. |
+
+Earlier Inspector builds were bench-tested on Android 12 (API 31). OEM HOME selection/recovery, longer-running lifecycle tests, camera coexistence and the remaining live signals still require validation. Testing is paused until the next parked session. This project is experimental, not a production driving aid.
 
 ## Automated quality gate
 
@@ -164,7 +176,8 @@ Use [Android emulator smoke](https://github.com/muratkorayozkan/Vehicortex/actio
 - [x] Independent Inspector and Launcher APKs with versioned CI releases.
 - [x] Digital cockpit, configurable metrics, isolated vehicle graphic demo and GPS/Android media features.
 - [x] Offline CAN/OBD analysis, synthetic sessions and bounded offline vision algorithms.
-- [ ] Validate launcher layout, lifecycle and OEM HOME recovery on the actual head unit.
+- [x] Validate Launcher installation and initial landscape cockpit layout on the actual head unit.
+- [ ] Validate longer-running lifecycle and OEM HOME recovery on the actual head unit.
 - [ ] Establish verified, read-only NWD/Hiworld vehicle telemetry and compatible OEM radio/camera integration.
 - [ ] Calibrate the actual rear camera and validate motion estimation and historical stitching.
 - [ ] Evaluate steering-aware parking guidance and optional multi-camera surround view.
