@@ -1,6 +1,6 @@
 # Vehicortex Launcher
 
-Independent Android APK, package `com.vehicortex.launcher`, version 0.3.0-dev. Inspector remains a separate app.
+Independent Android APK, package `com.vehicortex.launcher`, development version 0.9.0-dev. Inspector remains a separate app.
 
 ## Dashboard
 - Speed/RPM, vehicle schematic and four configurable metric cards (tap for full vehicle data; long press to replace). All vehicle fields are unavailable until measured. GPS can optionally provide labeled speed estimates only.
@@ -15,6 +15,10 @@ Independent Android APK, package `com.vehicortex.launcher`, version 0.3.0-dev. I
 - Three local saved destinations open maps search via the chosen compatible app or system chooser. No embedded map or maneuver/ETA integration yet.
 - Numeric journey history totals and explicit CSV export (no coordinates); older text summaries retained without conversion.
 - Shared pure Java vehicle API in core, independent live/demo instances and per-source freshness. No live vehicle transport.
+
+## 0.9.0-dev additions
+- Compact bottom icon dock: dedicated Navigation and Media pages preserve settings, saved destinations and controls; Radio and Camera remain shortcuts.
+- Read-only K2401/Hiworld OEM adapter for illumination, aggregate openings, individual front doors and reverse events; observed steering-key diagnostics never re-dispatch keys. Actual non-privileged APK receive/read access is pending physical validation. Unverified signals remain unknown. Disable OEM display data in settings. See [OEM integration](../../docs/oem-integration.md).
 
 ## Build
 From `android/`, JDK 17, Gradle 8.9, Android SDK 35:

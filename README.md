@@ -39,14 +39,14 @@ Development and diagnostic laboratory for exploring hardware, validating vehicle
 Standalone, user-selectable Android launcher designed for widescreen vehicle displays, with a responsive layout targeting 1024 × 600.
 
 - Digital speed and RPM gauges, vehicle status schematic and two or four configurable instrumentation cards.
-- Typed model for 31 vehicle signals, including engine, fuel, temperature, battery, steering, reversing, lighting, openings, tyre and parking data. Unavailable or stale live data is shown as unknown; development source distinguishes per-signal availability reasons.
+- Typed model for 33 vehicle signals, including engine, fuel, temperature, battery, steering, reversing, lighting, openings, tyre and parking data. Unavailable or stale live data is shown as unknown; development source distinguishes per-signal availability reasons.
 - Isolated parked visual demonstration and shared synthetic scenario playback of headlights, indicators, brake/reverse lamps, doors and trunk. Passive live status is intended to update during travel once the signals are verified; no vehicle control commands are implemented.
 - Optional, explicitly labeled GPS speed and foreground-only journey summaries stored locally.
 - Compatible Android media session metadata, album art, playback controls, preferred media-source selection and media volume. Development source labels candidate OEM radio sessions and uses supplied display metadata.
 - Wi-Fi/network, Bluetooth and GPS status; light, dark and time-based automatic themes.
 - Configurable app shortcuts, searchable application drawer, Android widget hosting, clock/screen saver, and shortcuts to navigation, radio, camera, Inspector and Local Assistant.
 
-CAN/OBD/MCU live telemetry, direct OEM radio/camera integration and head-unit compatibility are not yet established. Launcher does not replace the factory HOME app automatically.
+Raw CAN/OBD/MCU live telemetry and direct camera integration are not yet established. Development Launcher 0.9.0-dev adds experimental read-only K2401/Hiworld OEM display data and a compact icon dock; ordinary APK access and final head-unit compatibility remain pending. Launcher does not replace the factory HOME app automatically.
 
 [Launcher build and user guide](android/launcher/README.md) · [Launcher releases](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.8.0-dev-53122982568-1)
 
@@ -111,6 +111,8 @@ Arrows show code dependencies and feature relationships, not runtime communicati
 [Platform architecture](docs/architecture.md)
 
 ## Latest development source
+
+- Launcher **v0.9.0-dev**: experimental OEM illumination, opening and front-door indicators, reverse events, steering-key observation and bottom icon dock with dedicated Media/Navigation pages. Android CI and physical APK validation pending.
 
 - Inspector **v0.15.0-dev**: bounded feature-assisted registration with independent wide-overlap validation, minor synthetic viewpoint perturbations, detailed rejection diagnostics and a feature benchmark. [Android CI passed](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53127861423); private five-frame camera retest pending.
 

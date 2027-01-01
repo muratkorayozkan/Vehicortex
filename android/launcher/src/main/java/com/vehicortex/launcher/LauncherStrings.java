@@ -8,6 +8,7 @@ final class LauncherStrings {
     private static final Map<String,String> TR=new HashMap<>();
     static {
         String[][] pairs={
+            {"Illumination","Aydınlatma"},{"Any opening","Kapı / bagaj"},{"Opening detected","Açıklık algılandı"},{"OEM display data","OEM gösterge verisi"},{"OEM K2401 detected","OEM K2401 algılandı"},{"OEM data not enabled","OEM verisi etkin değil"},{"Last steering key","Son direksiyon tuşu"},{"Volume up","Ses artır"},{"Volume down","Ses azalt"},{"Mute","Sessiz"},{"OEM values are read-only; cached settings do not prove CAN connectivity.","OEM verisi salt okunur; önbellek CAN bağlantısını kanıtlamaz."},
             {"Navigation","Navigasyon"},{"Music","Müzik"},{"Phone","Telefon"},{"Favorite","Favori"},{"Radio","Radyo"},{"OEM radio candidate","OEM radyo adayı"},{"Camera","Kamera"},
             {"Applications","Uygulamalar"},{"Launcher settings","Launcher ayarları"},{"Vehicle data","Araç verileri"},{"GPS journeys","GPS yolculukları"},
             {"PARKED DEMO — NOT LIVE","PARK DEMOSU — CANLI DEĞİL"},{"Local assistant","Yerel asistan"},{"Screen saver","Ekran koruyucu"},

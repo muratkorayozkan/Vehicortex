@@ -50,14 +50,17 @@ final class CockpitGraphic extends View {
             // reading; the outlined question marks distinguish missing from known OFF.
             VehicleState.Signal[] status={VehicleState.Signal.HEADLIGHTS,VehicleState.Signal.LEFT_INDICATOR,VehicleState.Signal.RIGHT_INDICATOR,VehicleState.Signal.BRAKE_LIGHT,VehicleState.Signal.REVERSE,VehicleState.Signal.DOOR_FL,VehicleState.Signal.DOOR_FR,VehicleState.Signal.DOOR_RL,VehicleState.Signal.DOOR_RR,VehicleState.Signal.TRUNK};
             int known=0;for(VehicleState.Signal s:status)if(state.read(s,now)!=null)known++;
+            boolean illumination=state.active(VehicleState.Signal.ILLUMINATION,now);
+            boolean openings=state.active(VehicleState.Signal.OPENINGS,now);
             boolean headlights=state.active(VehicleState.Signal.HEADLIGHTS,now);
             if(headlights){color(0x66f9e18e);Path beam=new Path();beam.moveTo(70,18);beam.lineTo(43,1);beam.lineTo(137,1);beam.lineTo(110,18);beam.close();c.drawPath(beam,p);}
             box(c,56,26,64,44,2,track);box(c,116,26,124,44,2,track);box(c,56,86,64,104,2,track);box(c,116,86,124,104,2,track);
             color(carColor);Path silhouette=new Path();silhouette.moveTo(75,12);silhouette.quadTo(90,9,105,12);silhouette.quadTo(117,17,118,35);silhouette.lineTo(116,95);silhouette.quadTo(115,109,104,111);silhouette.lineTo(76,111);silhouette.quadTo(64,109,63,95);silhouette.lineTo(62,35);silhouette.quadTo(63,17,75,12);silhouette.close();c.drawPath(silhouette,p);
             box(c,68,30,112,48,6,0xff152638);box(c,69,79,111,94,5,0xff152638);box(c,70,50,110,77,5,0xff7291a7);
             line(c,69,48,69,79,0xff273d50,1);line(c,111,48,111,79,0xff273d50,1);
-            lamp(c,68,17,80,23,VehicleState.Signal.HEADLIGHTS,now,0xffffed9b,track,mut);
-            lamp(c,100,17,112,23,VehicleState.Signal.HEADLIGHTS,now,0xffffed9b,track,mut);
+            if(illumination&&state.read(VehicleState.Signal.HEADLIGHTS,now)==null){box(c,68,17,80,23,2,0xffffed9b);box(c,100,17,112,23,2,0xffffed9b);}
+            else {lamp(c,68,17,80,23,VehicleState.Signal.HEADLIGHTS,now,0xffffed9b,track,mut);
+            lamp(c,100,17,112,23,VehicleState.Signal.HEADLIGHTS,now,0xffffed9b,track,mut);}
             lamp(c,68,102,80,108,VehicleState.Signal.BRAKE_LIGHT,now,0xffff575d,track,mut);
             lamp(c,100,102,112,108,VehicleState.Signal.BRAKE_LIGHT,now,0xffff575d,track,mut);
             lamp(c,82,102,88,108,VehicleState.Signal.REVERSE,now,0xffeaffff,track,mut);
@@ -70,7 +73,8 @@ final class CockpitGraphic extends View {
             else if(state.read(VehicleState.Signal.TRUNK,now)==null)label(c,"?",90,100,8,mut);
             lamp(c,62,24,71,30,VehicleState.Signal.LEFT_INDICATOR,now,0xffffbc4a,track,mut);
             lamp(c,109,24,118,30,VehicleState.Signal.RIGHT_INDICATOR,now,0xffffbc4a,track,mut);
-            label(c,state.isDemo()?tr("DEMO")+" · "+known+"/10":known==0?tr("Status unavailable"):tr("Known")+" "+known+"/10",90,124,10,mut);
+            String footer=state.isDemo()?tr("DEMO")+" · "+known+"/10":openings?tr("Opening detected"):illumination?tr("Illumination"):known==0?tr("Status unavailable"):tr("Known")+" "+known+"/10";
+            label(c,footer,90,124,9,openings?0xffffa657:mut);
         }c.restore();
     }
 }

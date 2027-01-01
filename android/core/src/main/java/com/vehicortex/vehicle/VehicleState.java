@@ -23,7 +23,8 @@ public final class VehicleState {
         DOOR_FR("Front right door","",0,1), DOOR_RL("Rear left door","",0,1),
         DOOR_RR("Rear right door","",0,1), TRUNK("Trunk","",0,1),
         IGNITION("Ignition","",0,1), LEFT_INDICATOR("Left indicator","",0,1),
-        RIGHT_INDICATOR("Right indicator","",0,1), BRAKE_LIGHT("Brake light","",0,1);
+        RIGHT_INDICATOR("Right indicator","",0,1), BRAKE_LIGHT("Brake light","",0,1),
+        ILLUMINATION("Illumination","",0,1), OPENINGS("Any opening","",0,1);
         public final String label,unit; final double min,max;
         Signal(String l,String u,double min,double max){label=l;unit=u;this.min=min;this.max=max;}
         public boolean binary(){return unit.isEmpty();}
@@ -71,7 +72,7 @@ public final class VehicleState {
         bySource.put(source,new Reading(value,source,time));changed();return true;
     }
     public long maxAge(Signal s){
-        switch(s){case HEADLIGHTS:case LEFT_INDICATOR:case RIGHT_INDICATOR:case BRAKE_LIGHT:case REVERSE:
+        switch(s){case ILLUMINATION:case HEADLIGHTS:case LEFT_INDICATOR:case RIGHT_INDICATOR:case BRAKE_LIGHT:case REVERSE:
             return 1500;
         default:return MAX_AGE_MS;}
     }

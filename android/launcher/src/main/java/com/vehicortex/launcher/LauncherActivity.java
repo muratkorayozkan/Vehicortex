@@ -62,10 +62,12 @@ public class LauncherActivity extends Activity {
             TEXT=0xffedf5f6, MUTED=0xffaac0ca, ACCENT=0xff69e0c7;
     private static final String[] SLOTS={"Navigation","Music","Phone","Favorite","Radio","Camera"};
     private static final String INSPECTOR="com.vehicortex.inspector";
-    private static final int HOME=0, DRAWER=1, CONFIG=2, VEHICLE=3, TRIPS=4, PREVIEW=5, ASSISTANT=6, SAVER=7, SCENARIO=8;
+    private static final int HOME=0, DRAWER=1, CONFIG=2, VEHICLE=3, TRIPS=4, PREVIEW=5, ASSISTANT=6, SAVER=7, SCENARIO=8, MEDIA=9, NAVIGATION=10;
     private static final int LOCATION_PERMISSION=12, BT_PERMISSION=13, WIDGET_PICK=14,WIDGET_CONFIG=15,TRIP_EXPORT=16;
     private static final VehicleState.Signal[] DEFAULT_METRICS={VehicleState.Signal.FUEL,VehicleState.Signal.COOLANT,VehicleState.Signal.VOLTAGE,VehicleState.Signal.RANGE};
     private final VehicleState live=new VehicleState(), demo=VehicleState.demo();
+    private NwdTelemetry oem;
+    private TextView oemStatus;
     private final EnumMap<VehicleState.Signal,TextView> readings=new EnumMap<>(VehicleState.Signal.class);
     private final EnumMap<VehicleState.Signal,TextView> provenance=new EnumMap<>(VehicleState.Signal.class);
     private boolean scenarioPlaying;
@@ -103,7 +105,7 @@ public class LauncherActivity extends Activity {
         if(!foreground)return;
         if(page==HOME&&prefs.getBoolean("idle_saver",false)&&SystemClock.elapsedRealtime()-lastInteraction>60000){page=SAVER;render();}
         else if(page!=SAVER&&light!=isLight()){render();}
-        refreshLive();handler.postDelayed(this,1000);
+        oem.poll();refreshLive();handler.postDelayed(this,1000);
     }};
     private final List<AppEntry> apps=new ArrayList<>();
     private SharedPreferences prefs;
@@ -125,7 +127,8 @@ public class LauncherActivity extends Activity {
         super.onCreate(state);
         prefs=getSharedPreferences("launcher_favorites_v1",MODE_PRIVATE);
         if(state!=null){page=state.getInt("page",HOME);query=state.getString("query","");}
-        if(page<HOME||page>SAVER||page==PREVIEW||page==SAVER)page=HOME;
+        if(page<HOME||page>NAVIGATION||page==PREVIEW||page==SAVER||page==SCENARIO)page=HOME;
+        oem=new NwdTelemetry(this,live);
         widgetHost=new AppWidgetHost(this,401);
         if(state!=null)pendingWidget=state.getInt("pendingWidget",-1);
         live.setChangeListener(()->{if(foreground)refreshVehicleReadings();});
@@ -135,16 +138,16 @@ public class LauncherActivity extends Activity {
         super.onResume();
         if(ready){foreground=true;lastInteraction=SystemClock.elapsedRealtime();
             try{widgetHost.startListening();}catch(RuntimeException ignored){}
-            reloadApps();render();startGps();handler.removeCallbacks(tick);handler.post(tick);}
+            oem.resume(prefs.getBoolean("oem_read",true));reloadApps();render();startGps();handler.removeCallbacks(tick);handler.post(tick);}
     }
     @Override protected void onPause(){
-        foreground=false;stopScenario();handler.removeCallbacks(tick);stopGps();finishTrip();
+        foreground=false;oem.pause();stopScenario();handler.removeCallbacks(tick);stopGps();finishTrip();
         live.clear();demo.clear();if(page==PREVIEW||page==SAVER||page==SCENARIO)page=HOME;
         try{widgetHost.stopListening();}catch(RuntimeException ignored){}
         super.onPause();
     }
     @Override public void onUserInteraction(){super.onUserInteraction();lastInteraction=SystemClock.elapsedRealtime();}
-    @Override protected void onDestroy(){stopScenario();handler.removeCallbacks(tick);stopGps();super.onDestroy();
+    @Override protected void onDestroy(){stopScenario();handler.removeCallbacks(tick);stopGps();oem.stop();super.onDestroy();
     }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);setIntent(intent);stopScenario();demo.clear();page=HOME;query="";reloadApps();render();
@@ -197,14 +200,14 @@ public class LauncherActivity extends Activity {
         turkish=LauncherStrings.turkish(prefs.getString("language","system"),Locale.getDefault());light=isLight();BG=light?0xffedf3f7:0xff0b1019;PANEL=light?0xfff9fcff:0xff151e2c;TILE=light?0xffdce8ed:0xff243345;TEXT=light?0xff142538:0xffedf5f6;MUTED=light?0xff456172:0xffaac0ca;ACCENT=light?0xff08776e:0xff69e0c7;
         getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(light?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR:0);
-        readings.clear();provenance.clear();graphics.clear();scenarioStatus=null;scenarioPlay=null;statusLine=liveCoverage=mediaTitle=mediaSubtitle=tripSummary=nowPlayingVolume=null;albumArt=null;lastMediaArt=null;mediaProgress=null;mediaPlay=mediaPrevious=mediaNext=null;
+        readings.clear();provenance.clear();graphics.clear();scenarioStatus=null;scenarioPlay=null;oemStatus=null;statusLine=liveCoverage=mediaTitle=mediaSubtitle=tripSummary=nowPlayingVolume=null;albumArt=null;lastMediaArt=null;mediaProgress=null;mediaPlay=mediaPrevious=mediaNext=null;
         int margin=split()?4:10;root=column(margin);root.setBackgroundColor(BG);root.setFocusableInTouchMode(true);
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,insets)->{
             v.setPadding(dp(margin)+insets.getSystemWindowInsetLeft(),dp(margin)+insets.getSystemWindowInsetTop(),
                     dp(margin)+insets.getSystemWindowInsetRight(),dp(margin)+insets.getSystemWindowInsetBottom());return insets;
         });
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);
-        String[] titles={"VEHICORTEX","Applications","Launcher settings","Vehicle data","GPS journeys","PARKED DEMO — NOT LIVE","Local assistant","Screen saver","PARKED SCENARIO — NOT LIVE"};
+        String[] titles={"VEHICORTEX","Applications","Launcher settings","Vehicle data","GPS journeys","PARKED DEMO — NOT LIVE","Local assistant","Screen saver","PARKED SCENARIO — NOT LIVE","Media","Navigation"};
         TextView title=text(titles[page],split()?18:23,TEXT,true);
         bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         if(page==HOME){TextClock time=new TextClock(this);time.setFormat24Hour("d MMM · HH:mm");time.setFormat12Hour("d MMM · h:mm a");time.setTextColor(TEXT);time.setTextSize(14);bar.addView(time);bar.addView(button("Customize",v->navigate(CONFIG)));}
@@ -220,15 +223,19 @@ public class LauncherActivity extends Activity {
         else if(page==PREVIEW)renderPreview(body);
         else if(page==SAVER)renderSaver(body);
         else if(page==SCENARIO)renderScenario(body);
+        else if(page==MEDIA)addFull(body,renderMedia(),-2);
+        else if(page==NAVIGATION)addFull(body,renderNavigation(),-2);
         else addFull(body,text(" ",18,TEXT,false),-2);
         if(page==HOME){
             LinearLayout dock=new LinearLayout(this);
-            addWeighted(dock,button("Apps",v->navigate(DRAWER)),-2);
-            addWeighted(dock,button("Radio",v->openSlot(4)),-2);
-            addWeighted(dock,button("Camera",v->openSlot(5)),-2);
-            addWeighted(dock,button("Assistant",v->navigate(ASSISTANT)),-2);
-            addWeighted(dock,button("Inspector",v->openInspector()),-2);
-            addWeighted(dock,button("Settings",v->navigate(CONFIG)),-2);
+            addWeighted(dock,dockButton("Apps","apps",v->navigate(DRAWER)),-2);
+            addWeighted(dock,dockButton("Navigation","navigation",v->navigate(NAVIGATION)),-2);
+            addWeighted(dock,dockButton("Media","media",v->navigate(MEDIA)),-2);
+            addWeighted(dock,dockButton("Radio","radio",v->openSlot(4)),-2);
+            addWeighted(dock,dockButton("Camera","camera",v->openSlot(5)),-2);
+            addWeighted(dock,dockButton("Assistant","assistant",v->navigate(ASSISTANT)),-2);
+            addWeighted(dock,dockButton("Inspector","inspector",v->openInspector()),-2);
+            addWeighted(dock,dockButton("Settings","settings",v->navigate(CONFIG)),-2);
             if(widthDp()<560){HorizontalScrollView hs=new HorizontalScrollView(this);hs.setFillViewport(false);for(int i=0;i<dock.getChildCount();i++){View child=dock.getChildAt(i);child.setLayoutParams(new LinearLayout.LayoutParams(dp(92),-2));}hs.addView(dock);root.addView(hs,new LinearLayout.LayoutParams(-1,-2));}
             else root.addView(dock,new LinearLayout.LayoutParams(-1,-2));
         }
@@ -244,21 +251,28 @@ public class LauncherActivity extends Activity {
     private LinearLayout row(){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);return row;}
     private void renderHome(LinearLayout body){
         statusLine=text("Vehicle data unavailable",11,MUTED,false);body.addView(statusLine);
-        boolean compact=split()&&getResources().getConfiguration().screenHeightDp<410;
-        LinearLayout cockpit=column(0), side=column(0);
+        LinearLayout cockpit=column(0);
         LinearLayout gauges=row();
-        addWeighted(gauges,gauge(live,VehicleState.Signal.SPEED,"Speed"),dp(112));
-        addWeighted(gauges,gauge(live,VehicleState.Signal.RPM,"Engine RPM"),dp(112));
-        addWeighted(gauges,gauge(live,null,"Vehicle status"),dp(112));cockpit.addView(gauges);
+        addWeighted(gauges,gauge(live,VehicleState.Signal.SPEED,"Speed"),dp(split()?164:112));
+        addWeighted(gauges,gauge(live,VehicleState.Signal.RPM,"Engine RPM"),dp(split()?164:112));
+        addWeighted(gauges,gauge(live,null,"Vehicle status"),dp(split()?164:112));cockpit.addView(gauges);
         LinearLayout metrics=row();
         for(int i=0;i<metricCount();i++){final int index=i;VehicleState.Signal signal=metric(i);View card=vehicleMetric(signal,live);
             card.setOnClickListener(v->navigate(VEHICLE));card.setOnLongClickListener(v->{chooseMetric(index);return true;});
             addWeighted(metrics,card,-2);
             if(!split()&&i==1&&metricCount()>2){cockpit.addView(metrics);metrics=row();}
         }cockpit.addView(metrics);
-        LinearLayout mediaNav=new LinearLayout(this);mediaNav.setOrientation(split()&&!compact?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
-        LinearLayout media=renderMedia(),nav=column(6);nav.setBackground(shape(PANEL,12));
-        nav.addView(text("Navigation",15,TEXT,true));
+        body.addView(cockpit);
+        LinearLayout favorites=row();
+        for(int i=2;i<4;i++){addWeighted(favorites,favoriteTile(i),dp(72));}body.addView(favorites);
+        int widget=prefs.getInt("widget_id",-1);
+        if(widget>=0){try{AppWidgetProviderInfo info=AppWidgetManager.getInstance(this).getAppWidgetInfo(widget);
+            if(info!=null)addFull(body,widgetHost.createView(this,widget,info),dp(110));
+            else addFull(body,text("Widget unavailable — remove or replace in settings",12,MUTED,false),-2);
+        }catch(RuntimeException e){addFull(body,text("Widget unavailable",12,MUTED,false),-2);}}
+    }
+    private LinearLayout renderNavigation(){
+        LinearLayout nav=column(6);nav.setBackground(shape(PANEL,12));
         AppEntry assigned=findFavorite(0);nav.addView(text(assigned==null?"Select navigation app":assigned.label,12,MUTED,false));
         nav.addView(button("Open navigation",v->openSlot(0)));
         LinearLayout destinations=row();
@@ -270,16 +284,14 @@ public class LauncherActivity extends Activity {
         else nav.addView(button("Edit destinations",v->editDestinations()));
         nav.addView(text("Opens a map search; no embedded route or ETA.",11,MUTED,false));
         nav.addView(button("GPS journey",v->navigate(TRIPS)));
-        if(split()&&!compact){addWeighted(mediaNav,media,-2);addWeighted(mediaNav,nav,-2);}else{addFull(mediaNav,media,-2);addFull(mediaNav,nav,-2);}
-        if(compact){side.addView(mediaNav);LinearLayout layout=row();layout.setGravity(Gravity.TOP);layout.addView(cockpit,new LinearLayout.LayoutParams(0,-2,3));layout.addView(side,new LinearLayout.LayoutParams(0,-2,2));body.addView(layout);}
-        else{body.addView(cockpit);body.addView(mediaNav);}
-        LinearLayout favorites=row();
-        for(int i=0;i<4;i++){addWeighted(favorites,favoriteTile(i),dp(72));if(!split()&&i==1){body.addView(favorites);favorites=row();}}body.addView(favorites);
-        int widget=prefs.getInt("widget_id",-1);
-        if(widget>=0){try{AppWidgetProviderInfo info=AppWidgetManager.getInstance(this).getAppWidgetInfo(widget);
-            if(info!=null)addFull(body,widgetHost.createView(this,widget,info),dp(110));
-            else addFull(body,text("Widget unavailable — remove or replace in settings",12,MUTED,false),-2);
-        }catch(RuntimeException e){addFull(body,text("Widget unavailable",12,MUTED,false),-2);}}
+        return nav;
+    }
+    private View dockButton(String title,String icon,View.OnClickListener click){
+        LinearLayout tile=column(4);tile.setGravity(Gravity.CENTER);tile.setBackground(shape(TILE,10));
+        tile.setMinimumHeight(dp(56));tile.setFocusable(true);tile.setContentDescription(tr(title));tile.setOnClickListener(click);
+        tile.addView(new DockIcon(this,icon,ACCENT),new LinearLayout.LayoutParams(dp(25),dp(25)));
+        TextView cap=text(title,10,TEXT,true);cap.setMaxLines(1);cap.setGravity(Gravity.CENTER);tile.addView(cap);
+        return tile;
     }
     private View gauge(VehicleState data,VehicleState.Signal signal,String title){
         LinearLayout card=column(3);card.setGravity(Gravity.CENTER);card.setBackground(shape(PANEL,12));
@@ -310,7 +322,8 @@ public class LauncherActivity extends Activity {
         TextView origin=text("",10,MUTED,false);origin.setMaxLines(1);card.addView(origin);provenance.put(signal,origin);return card;
     }
     private void renderVehicle(LinearLayout body){
-        addFull(body,text("No verified CAN, OBD or MCU transport attached. GPS, if enabled, is a separately labeled estimate.",13,MUTED,false),-2);
+        addFull(body,text("OEM values are read-only; cached settings do not prove CAN connectivity.",13,MUTED,false),-2);
+        oemStatus=text("",12,MUTED,false);addFull(body,oemStatus,-2);
         liveCoverage=text("",12,ACCENT,true);addFull(body,liveCoverage,-2);
         LinearLayout row=row();int n=0;
         for(VehicleState.Signal signal:VehicleState.Signal.values()){addWeighted(row,vehicleMetric(signal,live),-2);if(++n%(split()?4:2)==0){body.addView(row);row=row();}}
@@ -447,6 +460,7 @@ public class LauncherActivity extends Activity {
         addFull(body,button(tr("Dashboard cards")+": "+metricCount(),v->{prefs.edit().putInt("metric_count",metricCount()==4?2:4).apply();render();}),-2);
         addFull(body,button("Reset dashboard cards",v->{SharedPreferences.Editor edit=prefs.edit().remove("metric_count");for(int i=0;i<4;i++)edit.remove("metric_"+i);edit.apply();render();}),-2);
         addFull(body,button(tr("GPS speed")+": "+tr(prefs.getBoolean("gps",false)?"On":"Off"),v->toggleGps()),-2);
+        addFull(body,button(tr("OEM display data")+": "+tr(prefs.getBoolean("oem_read",true)?"On":"Off"),v->{boolean on=!prefs.getBoolean("oem_read",true);prefs.edit().putBoolean("oem_read",on).apply();oem.resume(on);render();}),-2);
         addFull(body,button("Bluetooth status permission",v->requestBluetooth()),-2);
         addFull(body,button("Media notification access (optional)",v->openSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)),-2);
         addFull(body,button("GPS journeys",v->navigate(TRIPS)),-2);
@@ -499,6 +513,7 @@ public class LauncherActivity extends Activity {
             TextView tag=provenance.get(signal);if(tag!=null)updateText(tag,source);
             updateDescription(e.getValue(),tr(signal.label)+" "+display+" "+source);
         }
+        if(oemStatus!=null){String key=oem.lastKey(now);updateText(oemStatus,tr(oem.enabled()?"OEM K2401 detected":"OEM data not enabled")+" · "+tr("Last steering key")+": "+(key==null?"—":tr(key)));}
         if(liveCoverage!=null){
             LauncherPolicy.Coverage c=LauncherPolicy.coverage(live,now);
             updateText(liveCoverage,tr("Live signals")+": "+(c.reported+c.estimated)+"/"+c.total+"  •  "+tr("REPORTED")+" "+c.reported+"  •  "+tr("ESTIMATED")+" "+c.estimated+"  •  "+tr("Unavailable")+" "+c.unknown
@@ -512,7 +527,7 @@ public class LauncherActivity extends Activity {
             VehicleState.Reading speed=live.read(VehicleState.Signal.SPEED,now);
             LauncherPolicy.Coverage c=LauncherPolicy.coverage(live,now);
             String speedLabel=speed==null?tr("GPS speed unavailable"):speed.source==VehicleState.Source.GPS?tr("GPS speed"):tr("Speed")+" "+speed.source.name();
-            updateText(statusLine,(c.source(VehicleState.Source.CAN)==0?tr("CAN offline"):tr("CAN readings")+" "+c.source(VehicleState.Source.CAN))+"  •  "+speedLabel+"  •  "+connectionStatus());
+            updateText(statusLine,(c.source(VehicleState.Source.CAN)==0?tr("CAN offline"):tr("CAN readings")+" "+c.source(VehicleState.Source.CAN))+"  •  OEM "+c.source(VehicleState.Source.OEM)+"  •  "+speedLabel+"  •  "+connectionStatus());
         }
         if(tripSummary!=null)updateText(tripSummary,trip==null?tr("Not recording"):formatTrip(trip));
         if(mediaTitle!=null)refreshMedia();

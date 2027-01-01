@@ -134,6 +134,31 @@ public final class LauncherPolicyTest {
         check(replayState.read(VehicleState.Signal.RPM,3500)!=null,"rpm scenario");
         check(replayState.read(VehicleState.Signal.STEERING,3500)==null,"front-wheel angle is not steering-wheel input");
         try{VehicleReplay.at(1).applyTo(sourceState,1);check(false,"live replay must reject");}catch(IllegalArgumentException e){check(true,"live replay isolated");}
+        VehicleState nwd=new VehicleState();
+        check(!com.vehicortex.vehicle.NwdSignals.doors(nwd,new byte[]{0,3},100),"short OEM packet rejected");
+        check(!com.vehicortex.vehicle.NwdSignals.doors(nwd,new byte[]{0,2,(byte)0xc0},100),"non-door packet rejected");
+        check(com.vehicortex.vehicle.NwdSignals.doors(nwd,new byte[]{0,3,(byte)0x80},101),"OEM front left packet");
+        check(nwd.active(VehicleState.Signal.DOOR_FL,101)&&!nwd.active(VehicleState.Signal.DOOR_FR,101),"left/right distinction");
+        check(nwd.read(VehicleState.Signal.DOOR_FR,101).value==0,"right explicitly closed");
+        check(com.vehicortex.vehicle.NwdSignals.doors(nwd,new byte[]{0,3,0x40},102),"OEM front right packet");
+        check(!nwd.active(VehicleState.Signal.DOOR_FL,102)&&nwd.active(VehicleState.Signal.DOOR_FR,102),"right distinct");
+        check(com.vehicortex.vehicle.NwdSignals.doors(nwd,new byte[]{0,3,0x18},103),"other openings packet");
+        check(nwd.active(VehicleState.Signal.OPENINGS,103)&&nwd.read(VehicleState.Signal.TRUNK,103)==null&&nwd.read(VehicleState.Signal.DOOR_RR,103)==null,"unverified positions grouped");
+        check(com.vehicortex.vehicle.NwdSignals.doors(nwd,new byte[]{0,3,0},104)&&!nwd.active(VehicleState.Signal.OPENINGS,104),"all closed packet");
+        check(nwd.read(VehicleState.Signal.DOOR_FL,5105)==null,"event eventually stale");
+        check(!com.vehicortex.vehicle.NwdSignals.reverse(nwd,0,1,200),"unexpected reverse source ignored");
+        check(com.vehicortex.vehicle.NwdSignals.reverse(nwd,(byte)1,(byte)1,200)&&nwd.active(VehicleState.Signal.REVERSE,200),"reverse byte payload");
+        check(com.vehicortex.vehicle.NwdSignals.reverse(nwd,1,0,201)&&!nwd.active(VehicleState.Signal.REVERSE,201),"reverse exit");
+        check(!com.vehicortex.vehicle.NwdSignals.reverse(nwd,1,2,202),"invalid reverse value ignored");
+        com.vehicortex.vehicle.NwdSignals.snapshot(nwd,VehicleState.Signal.ILLUMINATION,"1",210);
+        check(nwd.active(VehicleState.Signal.ILLUMINATION,210)&&nwd.read(VehicleState.Signal.HEADLIGHTS,210)==null,"general illumination is not beam state");
+        com.vehicortex.vehicle.NwdSignals.snapshot(nwd,VehicleState.Signal.ILLUMINATION,null,211);
+        check(nwd.read(VehicleState.Signal.ILLUMINATION,211)==null,"missing setting not OFF");
+        check("Volume up".equals(com.vehicortex.vehicle.NwdSignals.key(2,14,false)),"known steering key");
+        check(com.vehicortex.vehicle.NwdSignals.key(0,14,false)==null&&com.vehicortex.vehicle.NwdSignals.key(2,14,true)==null,"other key types ignored");
+        check(com.vehicortex.vehicle.NwdSignals.key(2,99,false)==null,"unknown key ignored");
+        nwd.clear(VehicleState.Source.OEM);
+        check(LauncherPolicy.coverage(nwd,212).source(VehicleState.Source.OEM)==0,"OEM clear");
         System.out.println("PASS: "+count+" launcher policy checks");
     }
 }

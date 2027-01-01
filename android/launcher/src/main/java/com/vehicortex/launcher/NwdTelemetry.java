@@ -1,0 +1,90 @@
+package com.vehicortex.launcher;
+
+import android.annotation.SuppressLint;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.ApplicationInfo;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.provider.Settings;
+import com.vehicortex.vehicle.NwdSignals;
+import com.vehicortex.vehicle.VehicleState;
+
+/** Optional display-only adapter. OEM settings are cached reported states, not a CAN heartbeat.
+ * Broadcasts on older Android are not authenticated; no actions or camera routing depend on them. */
+final class NwdTelemetry {
+    private final Context context;
+    private final VehicleState state;
+    private boolean enabled,registered,foreground;
+    private String lastKey;
+    private long keyAt,doorPacketAt=-1;
+    NwdTelemetry(Context context,VehicleState state){this.context=context;this.state=state;}
+    private boolean systemPackage(String name){
+        try{
+            ApplicationInfo a=context.getPackageManager().getApplicationInfo(name,0);
+            return (a.flags&(ApplicationInfo.FLAG_SYSTEM|ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0;
+        }catch(Exception e){return false;}
+    }
+    boolean supported(){return systemPackage("com.nwd.can.setting")&&systemPackage("com.nwd.backcar");}
+    boolean enabled(){return enabled;}
+    String lastKey(long now){return lastKey!=null&&now>=keyAt&&now-keyAt<=5000?lastKey:null;}
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
+    void resume(boolean allowed){
+        foreground=true;enabled=allowed&&supported();
+        if(!enabled){stop();return;}
+        if(!registered){
+            IntentFilter f=new IntentFilter();
+            for(String action:new String[]{NwdSignals.DOOR_DATA,NwdSignals.DOOR_STATE,NwdSignals.REVERSE,NwdSignals.ILLUMINATION,NwdSignals.KEY})f.addAction(action);
+            try{
+                if(Build.VERSION.SDK_INT>=33)context.registerReceiver(receiver,f,Context.RECEIVER_EXPORTED);
+                else context.registerReceiver(receiver,f);
+                registered=true;
+            }catch(RuntimeException ignored){/* settings-only if broadcasts unavailable */}
+        }
+        poll();
+    }
+    void pause(){foreground=false;lastKey=null;doorPacketAt=-1;}
+    void stop(){
+        foreground=false;enabled=false;lastKey=null;doorPacketAt=-1;
+        if(registered){try{context.unregisterReceiver(receiver);}catch(RuntimeException ignored){}registered=false;}
+        state.clear(VehicleState.Source.OEM);
+    }
+    private String setting(String key){
+        try{return Settings.System.getString(context.getContentResolver(),key);}catch(RuntimeException e){return null;}
+    }
+    void poll(){
+        if(!enabled||!foreground)return;
+        long now=SystemClock.elapsedRealtime();
+        NwdSignals.snapshot(state,VehicleState.Signal.ILLUMINATION,setting("high_beam_state"),now);
+        // The aggregate setting is the only supported initial door state. A packet
+        // supplies the position; do not refresh per-door timestamps from the aggregate.
+        String doors=setting("can_door_show_state");
+        if((doorPacketAt<0||now-doorPacketAt>VehicleState.MAX_AGE_MS)&&NwdSignals.binary(doors)!=null)NwdSignals.snapshot(state,VehicleState.Signal.OPENINGS,doors,now);
+    }
+    private final BroadcastReceiver receiver=new BroadcastReceiver(){
+        @Override public void onReceive(Context ignored,Intent i){
+            if(!enabled||isInitialStickyBroadcast()||i==null)return;
+            long now=SystemClock.elapsedRealtime();
+            try{
+                String action=i.getAction();Bundle b=i.getExtras();
+                // Reverse exit may arrive while OEM camera has paused Launcher.
+                if(NwdSignals.REVERSE.equals(action)&&b!=null){
+                    NwdSignals.reverse(state,b.get("extra_check_from"),b.get("extra_back_state"),now);
+                }else if(foreground&&NwdSignals.DOOR_DATA.equals(action)&&b!=null){
+                    Object payload=b.get("extra_data4_out");
+                    if(payload instanceof byte[]&&NwdSignals.doors(state,(byte[])payload,now))doorPacketAt=now;
+                }else if(foreground&&(NwdSignals.DOOR_STATE.equals(action)||NwdSignals.ILLUMINATION.equals(action))){
+                    if(NwdSignals.DOOR_STATE.equals(action)&&b!=null&&NwdSignals.binary(b.get("extra_can_door_state"))!=null)
+                        NwdSignals.snapshot(state,VehicleState.Signal.OPENINGS,b.get("extra_can_door_state"),now);
+                    poll();
+                }else if(foreground&&NwdSignals.KEY.equals(action)&&b!=null){
+                    String key=NwdSignals.key(b.get("keyType"),b.get("keyValue"),b.get("isLongClick"));
+                    if(key!=null){lastKey=key;keyAt=now;}
+                }
+            }catch(RuntimeException ignored){/* malformed or unreadable OEM parcel */}
+        }
+    };
+}

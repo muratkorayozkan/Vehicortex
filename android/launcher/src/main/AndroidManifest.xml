@@ -13,6 +13,8 @@
             <category android:name="android.intent.category.LAUNCHER"/>
         </intent>
         <package android:name="com.vehicortex.inspector"/>
+        <package android:name="com.nwd.can.setting"/>
+        <package android:name="com.nwd.backcar"/>
     </queries>
     <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:theme="@style/LauncherTheme" android:allowBackup="false">
         <service android:name=".MediaAccess" android:label="Vehicortex media access" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
