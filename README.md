@@ -2,7 +2,7 @@
 
 ![Vehicortex — automotive intelligence platform](assets/brand/vehicortex-cover.svg)
 
-![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-lightgrey) ![Status](https://img.shields.io/badge/status-R%26D-blue) ![Target](https://img.shields.io/badge/target-Android-3DDC84) ![Inspector](https://img.shields.io/badge/Inspector-v0.13.0--dev-5C3EE8) ![Launcher](https://img.shields.io/badge/Launcher-v0.7.0--dev-087E8B)
+![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-lightgrey) ![Status](https://img.shields.io/badge/status-R%26D-blue) ![Target](https://img.shields.io/badge/target-Android-3DDC84) ![Inspector](https://img.shields.io/badge/Inspector-v0.14.0--dev-5C3EE8) ![Launcher](https://img.shields.io/badge/Launcher-v0.8.0--dev-087E8B)
 
 **The intelligence behind your vehicle.**
 
@@ -15,8 +15,8 @@ One repository, one main branch, two independently installable Android applicati
 | Component | Purpose | Status |
 | --- | --- | --- |
 | **Vehicortex Platform** | Shared vehicle data, diagnostics, vision and integration architecture | Active R&D |
-| **Vehicortex Inspector** | Hardware discovery, diagnostics and vision research laboratory | [v0.13.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.13.0-dev-52999935077-1) |
-| **Vehicortex Launcher** | Vehicle-oriented Android home screen and digital cockpit | [v0.7.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.7.0-dev-52999935077-1) |
+| **Vehicortex Inspector** | Hardware discovery, diagnostics and vision research laboratory | [v0.14.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.14.0-dev-53122982568-1) |
+| **Vehicortex Launcher** | Vehicle-oriented Android home screen and digital cockpit | [v0.8.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.8.0-dev-53122982568-1) |
 
 The **Local Assistant** is an additional planned capability, currently represented by an empty menu in both applications, not a third APK.
 
@@ -32,7 +32,7 @@ Development and diagnostic laboratory for exploring hardware, validating vehicle
 - Bounded rigid-motion matching, historical image mosaics with coverage masks, synthetic sequence and stress benchmarks, age-window experiments on synthetic timestamps, and offline vision reports. Development source adds opt-in gain/offset registration recovery and a synthetic exposure benchmark.
 - BLE discovery and future vehicle transport integration; ESP32 integration currently deferred.
 
-[Inspector build and module guide](android/README.md) · [Inspector releases](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.13.0-dev-52999935077-1)
+[Inspector build and module guide](android/README.md) · [Inspector releases](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.14.0-dev-53122982568-1)
 
 ## Vehicortex Launcher
 
@@ -48,7 +48,7 @@ Standalone, user-selectable Android launcher designed for widescreen vehicle dis
 
 CAN/OBD/MCU live telemetry, direct OEM radio/camera integration and head-unit compatibility are not yet established. Launcher does not replace the factory HOME app automatically.
 
-[Launcher build and user guide](android/launcher/README.md) · [Launcher releases](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.7.0-dev-52999935077-1)
+[Launcher build and user guide](android/launcher/README.md) · [Launcher releases](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.8.0-dev-53122982568-1)
 
 ## Platform development
 
@@ -112,7 +112,7 @@ Arrows show code dependencies and feature relationships, not runtime communicati
 
 ## Latest development source
 
-- Inspector **v0.14.0-dev** / Launcher **v0.8.0-dev**: repeated CAN trials, optional vision exposure recovery, per-signal availability reasons. Android CI and physical validation pending.
+- Inspector **v0.14.0-dev** / Launcher **v0.8.0-dev**: repeated CAN trials, optional vision exposure recovery, per-signal availability reasons. [Android CI passed](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53122982568); physical validation pending.
 
 - Inspector **v0.13.0-dev** / Launcher **v0.7.0-dev**: offline baseline/action CAN comparison, synthetic three-band vision age map and source-aware live data coverage. [CI passed](https://github.com/muratkorayozkan/Vehicortex/actions/runs/52999935077); physical validation pending.
 
@@ -127,14 +127,14 @@ Arrows show code dependencies and feature relationships, not runtime communicati
 - Launcher **v0.4.0-dev**: shared synthetic replay, source provenance and freshness, selectable card count, media source, journey period and distance chart.
 - Launcher **v0.3.0-dev**: Turkish/English UI, display scale, vehicle colors, improved per-signal schematic, locally saved map-search destinations, structured GPS summaries and CSV export; shared source-aware vehicle-state API.
 
-Both development prereleases passed automated build, lint and host regression checks, and all 12 landscape UI regression executions passed across API 29 and 31 ([CI results](https://github.com/muratkorayozkan/Vehicortex/actions/runs/52983292640)). Physical-device validation remains pending.
+Both development prereleases passed automated build, lint and host regression checks, and the landscape UI regression matrix passed across API 29 and 31 ([CI results](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53122982568)). Physical-device validation remains pending.
 
 ## Development status
 
 | Component | Automated checks | Android build & lint | Physical head-unit validation |
 | --- | --- | --- | --- |
-| Inspector v0.13.0-dev | 227 passed | Passed | Pending |
-| Launcher v0.7.0-dev | 86 passed | Passed | Pending |
+| Inspector v0.14.0-dev | 248 passed | Passed | Pending |
+| Launcher v0.8.0-dev | 94 passed | Passed | Pending |
 
 Earlier Inspector builds were bench-tested on an Android 12 (API 31) test device. Latest Launcher device validation and final head-unit compatibility remain pending. This project is experimental, not a production driving aid.
 
