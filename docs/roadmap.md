@@ -116,3 +116,8 @@ See [OEM integration research and validation](oem-integration.md).
 - Vision lab now offers an opt-in gain/offset recovery path and a deterministic ten-case exposure benchmark. Real-image performance is not established.
 - Launcher distinguishes missing, stale, invalidated and future-dated live observations without synthesizing values.
 - Next no-vehicle work: portable calibration/coverage report refinements, replay candidate review and local assistant command UI. Actual CAN and OEM integration, room/phone camera validation and vehicle camera geometry remain hardware gates.
+
+### Feature-assisted registration — Inspector 0.15.0-dev
+
+- Controlled corner/patch feature matching with mutual ratio checks, deterministic RANSAC, bounded rigid motion and independent wider-overlap verification. A direct estimate that conflicts with verified feature evidence is rejected; a direct estimate that fails wide verification may be replaced by a verified feature estimate.
+- Minor synthetic height/scale and viewpoint perturbations can be accepted as approximate rigid placements; substantial geometry change is still rejected. Next: estimate bounded projective transforms and uncertainty, preserve per-pixel validity/visibility masks under warps, and incorporate calibrated camera/IMU orientation before terrain-aware reconstruction. Ground truth and real-camera validation remain open.

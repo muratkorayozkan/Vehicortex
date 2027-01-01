@@ -112,6 +112,8 @@ Arrows show code dependencies and feature relationships, not runtime communicati
 
 ## Latest development source
 
+- Inspector **v0.15.0-dev**: bounded feature-assisted registration with independent wide-overlap validation, minor synthetic viewpoint perturbations, detailed rejection diagnostics and a feature benchmark. Android CI and private five-frame camera retest pending.
+
 - Inspector **v0.14.0-dev** / Launcher **v0.8.0-dev**: repeated CAN trials, optional vision exposure recovery, per-signal availability reasons. [Android CI passed](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53122982568); physical validation pending.
 
 - Inspector **v0.13.0-dev** / Launcher **v0.7.0-dev**: offline baseline/action CAN comparison, synthetic three-band vision age map and source-aware live data coverage. [CI passed](https://github.com/muratkorayozkan/Vehicortex/actions/runs/52999935077); physical validation pending.

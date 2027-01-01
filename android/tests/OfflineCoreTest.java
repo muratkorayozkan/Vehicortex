@@ -411,6 +411,26 @@ public final class OfflineCoreTest {
         expect(stress.substring(stress.indexOf("brightness +32 ["),stress.indexOf("noise +/-15 [")).contains("verified: ACCEPT"),"bounded illumination offset recovery");
         expect(stress.substring(stress.indexOf("half occluded ["),stress.indexOf("flat [")).contains("verified: REJECT"),"occlusion remains rejected");
         expect(stress.contains("flat [adversarial/reject preferred]")&&stress.substring(stress.indexOf("flat ["),stress.indexOf("unrelated noise [")).contains("verified: REJECT"),"flat challenge rejects");
+        int[] adaptiveRef=RigidMotion.texture(AdaptiveBenchmark.SIDE,AdaptiveBenchmark.SIDE);
+        int[] adaptiveLow=ExposureBenchmark.low(adaptiveRef);
+        for(AdaptiveBenchmark.Challenge challenge:AdaptiveBenchmark.challenges(adaptiveRef)){
+            AdaptiveMotion.Outcome feature=AdaptiveMotion.features(adaptiveRef,challenge.image,192,192,false);
+            AdaptiveMotion.Outcome hybrid=AdaptiveMotion.estimate(adaptiveLow,ExposureBenchmark.low(challenge.image),96,96,12,adaptiveRef,challenge.image,false);
+            expect((feature.motion!=null)==challenge.valid,"feature challenge "+challenge.name);
+            expect((hybrid.motion!=null)==challenge.valid,"integrated match "+challenge.name);
+            expect(!hybrid.detail.isEmpty(),"match diagnostic "+challenge.name);
+            if(challenge.valid){
+                expect(Math.hypot(hybrid.motion.pose.x*2-challenge.x,hybrid.motion.pose.y*2-challenge.y)<2.0&&Math.abs(hybrid.motion.pose.yaw-challenge.yaw)<1.0,"integrated pose accuracy "+challenge.name);
+                expect(hybrid.motion.method.equals("FEATURE_RANSAC"),"feature recovery used "+challenge.name);
+            }
+        }
+        int[] directImage=RigidMotion.syntheticView(adaptiveRef,192,192,new RigidMotion.Pose(12.5,-7.5,5.5));
+        AdaptiveMotion.Outcome direct=AdaptiveMotion.estimate(adaptiveLow,ExposureBenchmark.low(directImage),96,96,12,adaptiveRef,directImage,false);
+        expect(direct.motion!=null&&Math.hypot(direct.motion.pose.x*2-12.5,direct.motion.pose.y*2+7.5)<2&&Math.abs(direct.motion.pose.yaw-5.5)<1,"direct registration preserved");
+        expect(AdaptiveMotion.estimate(null,adaptiveLow,96,96,12,adaptiveRef,directImage,false).motion==null,"invalid adaptive input");
+        expect(AdaptiveMotion.features(adaptiveRef,new int[1],192,192,false).motion==null,"invalid feature input");
+        String adaptiveReport=AdaptiveBenchmark.run();System.out.println(adaptiveReport);
+        expect(adaptiveReport.contains("Accepted valid 5/5 | adversarial accepted 0/7"),"synthetic adaptive benchmark outcomes");
         System.out.println("PASS: "+checks+" offline core checks");
     }
 }

@@ -45,6 +45,9 @@ Pose matching uses the low-resolution bounded rigid seed, reverse-match consiste
 
 **Demo sequence** runs a five-view generated textured plane with known poses and reports cumulative error and measured processing time. **Vision report** saves per-pair or sequence pose, quality and stage timings; it does not infer real-world error without independent reference measurements. See the [phone-camera validation plan](../docs/phone-vision-test.md).
 
+**Feature recovery: On** (default) checks direct pose candidates over wider overlap and uses bounded feature matching with RANSAC. Disable it only for baseline comparison. **Feature test** runs five valid and seven adversarial synthetic cases including minor viewpoint perturbation; results are approximate rigid placements, not metric or terrain-aware corrections. Vision report provides the selected path, feature counts, consensus/overlap evidence or rejection stage.
+
+
 **Ground profile files** and **Lens profile files** import/export versioned, typed text backups of the locally saved profile. Import validates size, type, geometry and numerical ranges; confirmation is required before replacing a saved profile, and separate confirmation before applying to a matching image. Legacy local JSON profiles remain readable. Backups contain no photos or device identifiers. On Android 10+, use **Save to Downloads** for profile/report and PNG exports; the file picker remains available. Synthetic profile saving is disabled. A structurally valid imported file does not establish physical calibration or identical camera mounting.
 
 ### Try it without a vehicle
