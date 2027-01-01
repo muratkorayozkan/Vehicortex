@@ -15,7 +15,7 @@ One repository, one main branch, two independently installable Android applicati
 | Component | Purpose | Status |
 | --- | --- | --- |
 | **Vehicortex Platform** | Shared vehicle data, diagnostics, vision and integration architecture | Active R&D |
-| **Vehicortex Inspector** | Hardware discovery, diagnostics and vision research laboratory | [v0.14.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.14.0-dev-53122982568-1) |
+| **Vehicortex Inspector** | Hardware discovery, diagnostics and vision research laboratory | [v0.15.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.15.0-dev-53127861423-1) |
 | **Vehicortex Launcher** | Vehicle-oriented Android home screen and digital cockpit | [v0.8.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.8.0-dev-53122982568-1) |
 
 The **Local Assistant** is an additional planned capability, currently represented by an empty menu in both applications, not a third APK.
@@ -32,7 +32,7 @@ Development and diagnostic laboratory for exploring hardware, validating vehicle
 - Bounded rigid-motion matching, historical image mosaics with coverage masks, synthetic sequence and stress benchmarks, age-window experiments on synthetic timestamps, and offline vision reports. Development source adds opt-in gain/offset registration recovery and a synthetic exposure benchmark.
 - BLE discovery and future vehicle transport integration; ESP32 integration currently deferred.
 
-[Inspector build and module guide](android/README.md) · [Inspector releases](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.14.0-dev-53122982568-1)
+[Inspector build and module guide](android/README.md) · [Inspector releases](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.15.0-dev-53127861423-1)
 
 ## Vehicortex Launcher
 
@@ -112,7 +112,7 @@ Arrows show code dependencies and feature relationships, not runtime communicati
 
 ## Latest development source
 
-- Inspector **v0.15.0-dev**: bounded feature-assisted registration with independent wide-overlap validation, minor synthetic viewpoint perturbations, detailed rejection diagnostics and a feature benchmark. Android CI and private five-frame camera retest pending.
+- Inspector **v0.15.0-dev**: bounded feature-assisted registration with independent wide-overlap validation, minor synthetic viewpoint perturbations, detailed rejection diagnostics and a feature benchmark. [Android CI passed](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53127861423); private five-frame camera retest pending.
 
 - Inspector **v0.14.0-dev** / Launcher **v0.8.0-dev**: repeated CAN trials, optional vision exposure recovery, per-signal availability reasons. [Android CI passed](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53122982568); physical validation pending.
 
@@ -135,7 +135,7 @@ Both development prereleases passed automated build, lint and host regression ch
 
 | Component | Automated checks | Android build & lint | Physical head-unit validation |
 | --- | --- | --- | --- |
-| Inspector v0.14.0-dev | 248 passed | Passed | Pending |
+| Inspector v0.15.0-dev | 298 passed | Passed | Pending |
 | Launcher v0.8.0-dev | 94 passed | Passed | Pending |
 
 Earlier Inspector builds were bench-tested on an Android 12 (API 31) test device. Latest Launcher device validation and final head-unit compatibility remain pending. This project is experimental, not a production driving aid.
