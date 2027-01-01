@@ -13,6 +13,12 @@ public final class LauncherPolicyTest {
         check(LauncherPolicy.splitHome(682,true),"target landscape layout");
         check(!LauncherPolicy.splitHome(400,true),"narrow landscape");
         check(!LauncherPolicy.splitHome(682,false),"portrait layout");
+        check(LauncherPolicy.homeGaugeHeightDp(400,true)==112,"1024x600 240 dpi reserves dock and gauge labels");
+        check(LauncherPolicy.homeGaugeHeightDp(600,true)==164,"1024x600 160 dpi retains larger gauges");
+        check(LauncherPolicy.homeGaugeHeightDp(339,true)==96,"very short landscape compact gauges");
+        check(LauncherPolicy.homeGaugeHeightDp(459,true)==112,"compact height boundary");
+        check(LauncherPolicy.homeGaugeHeightDp(460,true)==164,"roomier height boundary");
+        check(LauncherPolicy.homeGaugeHeightDp(600,false)==112,"narrow layout remains compact");
         check(LauncherPolicy.matches("İstanbul Harita","example.maps","istanbul"),"Turkish I");
         check(LauncherPolicy.matches("Müzik","example.audio","muzik"),"diacritics");
         check(LauncherPolicy.matches("Maps","example.maps","EXAMPLE"),"package search");

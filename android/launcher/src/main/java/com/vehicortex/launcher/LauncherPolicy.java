@@ -10,6 +10,12 @@ final class LauncherPolicy {
     private LauncherPolicy() {}
     static int appColumns(int widthDp) { return widthDp >= 900 ? 5 : widthDp >= 600 ? 4 : widthDp >= 440 ? 3 : 2; }
     static boolean splitHome(int widthDp, boolean landscape) { return landscape && widthDp >= 520; }
+    /** Reserve room for labels, metrics and the fixed eight-icon dock on short landscapes.
+     * The same 1024×600 pixels can represent 400 dp or 600 dp depending on density. */
+    static int homeGaugeHeightDp(int heightDp,boolean split) {
+        if(heightDp<340)return 96;
+        return split&&heightDp>=460?164:112;
+    }
     static String fold(String s) {
         if (s == null) return "";
         return Normalizer.normalize(s.toLowerCase(Locale.ROOT).replace('ı','i'), Normalizer.Form.NFD)

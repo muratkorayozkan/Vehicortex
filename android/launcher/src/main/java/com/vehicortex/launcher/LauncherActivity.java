@@ -253,9 +253,10 @@ public class LauncherActivity extends Activity {
         statusLine=text("Vehicle data unavailable",11,MUTED,false);body.addView(statusLine);
         LinearLayout cockpit=column(0);
         LinearLayout gauges=row();
-        addWeighted(gauges,gauge(live,VehicleState.Signal.SPEED,"Speed"),dp(split()?164:112));
-        addWeighted(gauges,gauge(live,VehicleState.Signal.RPM,"Engine RPM"),dp(split()?164:112));
-        addWeighted(gauges,gauge(live,null,"Vehicle status"),dp(split()?164:112));cockpit.addView(gauges);
+        int gaugeHeight=dp(LauncherPolicy.homeGaugeHeightDp(getResources().getConfiguration().screenHeightDp,split()));
+        addWeighted(gauges,gauge(live,VehicleState.Signal.SPEED,"Speed"),gaugeHeight);
+        addWeighted(gauges,gauge(live,VehicleState.Signal.RPM,"Engine RPM"),gaugeHeight);
+        addWeighted(gauges,gauge(live,null,"Vehicle status"),gaugeHeight);cockpit.addView(gauges);
         LinearLayout metrics=row();
         for(int i=0;i<metricCount();i++){final int index=i;VehicleState.Signal signal=metric(i);View card=vehicleMetric(signal,live);
             card.setOnClickListener(v->navigate(VEHICLE));card.setOnLongClickListener(v->{chooseMetric(index);return true;});
