@@ -22,6 +22,13 @@ public final class LauncherPolicyTest {
         check(LauncherPolicy.homeVehicleHeightDp(600,true)==184,"head unit vehicle hero height");
         check(LauncherPolicy.homeVehicleHeightDp(400,true)==140,"compact vehicle hero height");
         check(LauncherPolicy.homeVehicleHeightDp(339,true)==112,"short viewport hero compact");
+        int[] shortViewport=LauncherPolicy.homePrimaryHeightsDp(141,112,96);
+        check(shortViewport[0]+shortViewport[1]+18<=141,"API 31 measured cockpit viewport contains both rows");
+        check(shortViewport[0]>=62&&shortViewport[1]>=54,"compact rows maintain usable minimums");
+        int[] normalViewport=LauncherPolicy.homePrimaryHeightsDp(300,140,112);
+        check(normalViewport[0]==140&&normalViewport[1]==112,"wide viewport retains preferred dimensions");
+        int[] tinyViewport=LauncherPolicy.homePrimaryHeightsDp(80,112,96);
+        check(tinyViewport[0]==62&&tinyViewport[1]==54,"tiny viewport keeps scrollable minimums");
         check(LauncherPolicy.matches("İstanbul Harita","example.maps","istanbul"),"Turkish I");
         check(LauncherPolicy.matches("Müzik","example.audio","muzik"),"diacritics");
         check(LauncherPolicy.matches("Maps","example.maps","EXAMPLE"),"package search");

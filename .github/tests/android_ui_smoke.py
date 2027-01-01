@@ -273,6 +273,10 @@ def launcher_navigation():
     rpm = find(tree, "Engine gauge")
     require(car is not None and speed is not None and rpm is not None, "Dashboard graphics missing")
     require(bounds(car)[3] <= bounds(speed)[1] and bounds(car)[3] <= bounds(rpm)[1], "Vehicle graphic must be above gauges")
+    require(all(bounds(node)[3] - bounds(node)[1] >= 32 for node in (car, speed, rpm)),
+            "Dashboard graphics are clipped or too short")
+    require(find(tree, "Speed") is not None and find(tree, "Engine RPM") is not None,
+            "Dashboard gauge labels must be visible without scrolling")
     require(find(tree, "Phone") is None and find(tree, "Favorite") is None, "Retired shortcuts remain visible")
     expect("Outside")
     click("Trip A / B")

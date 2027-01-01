@@ -20,6 +20,16 @@ final class LauncherPolicy {
         if(heightDp<340)return 112;
         return split&&heightDp>=460?184:140;
     }
+    /** Size both primary rows against the measured scroll viewport, not display height.
+     * Budget 16 dp for row margins and 2 dp for pixel rounding. On tiny windows,
+     * keep usable cards and allow vertical scrolling instead of collapsing labels. */
+    static int[] homePrimaryHeightsDp(int availableDp,int preferredVehicle,int preferredGauge){
+        int usable=Math.max(116,availableDp-18);
+        int car=Math.max(62,Math.min(preferredVehicle,Math.round(usable*.54f)));
+        int gauges=Math.max(54,Math.min(preferredGauge,usable-car));
+        car=Math.min(preferredVehicle,usable-gauges);
+        return new int[]{car,gauges};
+    }
     static String fold(String s) {
         if (s == null) return "";
         return Normalizer.normalize(s.toLowerCase(Locale.ROOT).replace('ı','i'), Normalizer.Form.NFD)

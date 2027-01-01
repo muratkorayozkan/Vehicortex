@@ -118,12 +118,24 @@ final class CockpitGraphic extends View {
         label(c,footer,160,156,8.5f,(openings||frontLeft||frontRight||other)?0xffffa657:mut);
         if(movingDoor)postInvalidateOnAnimation();
     }
+    /** On shallow cockpit cards put the readout beside the arc, not inside it. */
+    private void compactGauge(Canvas c,long now,int fg,int mut,int track,int accent){
+        RectF rect=new RectF(8,5,60,57);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3.5f);p.setColor(track);p.setStrokeCap(Paint.Cap.ROUND);c.drawArc(rect,140,260,false,p);
+        VehicleState.Reading r=state.read(signal,now);
+        double range=signal==VehicleState.Signal.RPM?6000:220;
+        if(r!=null){p.setColor(accent);c.drawArc(rect,140,(float)(260*Math.min(1,r.value/range)),false,p);}
+        for(int i=0;i<=10;i++){double a=Math.toRadians(140+i*26);line(c,34+22*(float)Math.cos(a),31+22*(float)Math.sin(a),34+24*(float)Math.cos(a),31+24*(float)Math.sin(a),mut,.8f);}
+        label(c,r==null?"—":String.format(turkish?new java.util.Locale("tr","TR"):java.util.Locale.ENGLISH,"%.0f",r.value),117,27,30,fg);
+        label(c,signal.unit,117,42,13,mut);label(c,tr(state.source(signal,now)),117,56,10,mut);
+    }
     @Override protected void onDraw(Canvas c){
-        super.onDraw(c);float width=signal==null?320f:180f,height=signal==null?160f:125f;
+        super.onDraw(c);boolean compact=signal!=null&&getHeight()<80*getResources().getDisplayMetrics().density;
+        float width=signal==null?320f:180f,height=signal==null?160f:compact?64f:125f;
         float scale=Math.min(getWidth()/width,getHeight()/height);
         if(scale<=0)return;c.save();c.translate((getWidth()-width*scale)/2,(getHeight()-height*scale)/2);c.scale(scale,scale);
         long now=SystemClock.elapsedRealtime();int fg=light?0xff14263a:0xffedf5fa,mut=light?0xff465e73:0xffa2b4c6,track=light?0xffc6d5df:0xff344457,accent=light?0xff08776e:0xff64dfc7;
-        if(signal!=null){
+        if(compact){compactGauge(c,now,fg,mut,track,accent);}
+        else if(signal!=null){
             RectF rect=new RectF(36,8,144,116);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(5);p.setColor(track);p.setStrokeCap(Paint.Cap.ROUND);c.drawArc(rect,140,260,false,p);
             VehicleState.Reading r=state.read(signal,now);double range=signal==VehicleState.Signal.RPM?6000:220;
             if(r!=null){p.setColor(accent);c.drawArc(rect,140,(float)(260*Math.min(1,r.value/range)),false,p);}

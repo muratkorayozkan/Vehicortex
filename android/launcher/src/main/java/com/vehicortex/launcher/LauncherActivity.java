@@ -216,7 +216,7 @@ public class LauncherActivity extends Activity {
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
         LinearLayout body=column(0);scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        if(page==HOME)renderHome(body);
+        if(page==HOME)renderHome(body,scroll);
         else if(page==DRAWER)renderDrawer(body);
         else if(page==CONFIG)renderConfig(body);
         else if(page==VEHICLE)renderVehicle(body);
@@ -251,26 +251,53 @@ public class LauncherActivity extends Activity {
         return "Light".equals(theme)||("Auto".equals(theme)&&hour>=7&&hour<19);
     }
     private LinearLayout row(){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);return row;}
-    private void renderHome(LinearLayout body){
-        statusLine=text("Vehicle data unavailable",11,MUTED,false);body.addView(statusLine);
+    private void renderHome(LinearLayout body,ScrollView scroll){
+        statusLine=text("Vehicle data unavailable",11,MUTED,false);
+        final TextView homeStatus=statusLine;
+        final boolean wide=split();
+        if(wide){homeStatus.setSingleLine(true);homeStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);}
+        body.addView(homeStatus);
         LinearLayout cockpit=column(0);
         LinearLayout vehicleRow=row();
-        LinearLayout.LayoutParams carLayout=new LinearLayout.LayoutParams(0,dp(LauncherPolicy.homeVehicleHeightDp(getResources().getConfiguration().screenHeightDp,split())),1);
+        final int preferredVehicle=LauncherPolicy.homeVehicleHeightDp(getResources().getConfiguration().screenHeightDp,wide);
+        final int preferredGauge=LauncherPolicy.homeGaugeHeightDp(getResources().getConfiguration().screenHeightDp,wide);
+        LinearLayout.LayoutParams carLayout=new LinearLayout.LayoutParams(0,dp(preferredVehicle),1);
         carLayout.setMargins(dp(4),dp(4),dp(4),dp(4));
-        vehicleRow.addView(gauge(live,null,"Vehicle status"),carLayout);
-        LinearLayout outside=column(8);outside.setGravity(Gravity.CENTER);outside.setBackground(shape(PANEL,12));
-        outside.addView(text("Outside",12,MUTED,false));
-        outsideValue=text("— °C",24,TEXT,true);outside.addView(outsideValue);
-        outsideOrigin=text("Unavailable",10,MUTED,false);outside.addView(outsideOrigin);
-        LinearLayout.LayoutParams tempLayout=new LinearLayout.LayoutParams(dp(split()?132:100),-2);tempLayout.setMargins(dp(4),dp(4),dp(4),dp(4));
-        LinearLayout side=column(0);side.addView(outside,new LinearLayout.LayoutParams(-1,-2));
-        addFull(side,button("Trip A / B",v->navigate(OEM_TRIPS)),-2);vehicleRow.addView(side,tempLayout);
+        View vehicleCard=gauge(live,null,"Vehicle status");vehicleRow.addView(vehicleCard,carLayout);
+        LinearLayout outside=column(wide?3:8);outside.setGravity(Gravity.CENTER);outside.setBackground(shape(PANEL,12));
+        outside.addView(text("Outside",wide?10:12,MUTED,false));
+        outsideValue=text("— °C",wide?19:24,TEXT,true);outside.addView(outsideValue);
+        outsideOrigin=text("Unavailable",wide?9:10,MUTED,false);outside.addView(outsideOrigin);
+        LinearLayout.LayoutParams tempLayout=new LinearLayout.LayoutParams(dp(wide?220:100),wide?dp(preferredVehicle):-2);tempLayout.setMargins(dp(4),dp(4),dp(4),dp(4));
+        LinearLayout side=column(0);
+        Button tripButton=button("Trip A / B",v->navigate(OEM_TRIPS));
+        if(wide){
+            side.setOrientation(LinearLayout.HORIZONTAL);side.setGravity(Gravity.CENTER_VERTICAL);
+            side.addView(outside,new LinearLayout.LayoutParams(0,-1,1));
+            LinearLayout.LayoutParams tripLayout=new LinearLayout.LayoutParams(0,dp(48),1);
+            tripLayout.leftMargin=dp(4);side.addView(tripButton,tripLayout);
+        }else{
+            side.addView(outside,new LinearLayout.LayoutParams(-1,-2));addFull(side,tripButton,-2);
+        }
+        vehicleRow.addView(side,tempLayout);
         outside.setOnClickListener(v->navigate(VEHICLE));cockpit.addView(vehicleRow);
         LinearLayout gauges=row();
-        int gaugeHeight=dp(LauncherPolicy.homeGaugeHeightDp(getResources().getConfiguration().screenHeightDp,split()));
-        addWeighted(gauges,gauge(live,VehicleState.Signal.SPEED,"Speed"),gaugeHeight);
-        addWeighted(gauges,gauge(live,VehicleState.Signal.RPM,"Engine RPM"),gaugeHeight);
+        int gaugeHeight=dp(preferredGauge);
+        View speedCard=gauge(live,VehicleState.Signal.SPEED,"Speed");
+        View rpmCard=gauge(live,VehicleState.Signal.RPM,"Engine RPM");
+        addWeighted(gauges,speedCard,gaugeHeight);addWeighted(gauges,rpmCard,gaugeHeight);
         cockpit.addView(gauges);
+        if(wide){
+            Runnable fitPrimary=()->{
+                int available=scroll.getHeight()-homeStatus.getHeight();
+                if(available<=0)return;
+                int[] heights=LauncherPolicy.homePrimaryHeightsDp((int)(available/getResources().getDisplayMetrics().density),preferredVehicle,preferredGauge);
+                resizeCard(vehicleCard,dp(heights[0]));resizeCard(side,dp(heights[0]));
+                resizeCard(speedCard,dp(heights[1]));resizeCard(rpmCard,dp(heights[1]));
+            };
+            scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(b-t!=ob-ot||r-l!=or-ol)scroll.post(fitPrimary);});
+            scroll.post(fitPrimary);
+        }
         LinearLayout metrics=row();
         for(int i=0;i<metricCount();i++){final int index=i;VehicleState.Signal signal=metric(i);View card=vehicleMetric(signal,live);
             card.setOnClickListener(v->navigate(VEHICLE));card.setOnLongClickListener(v->{chooseMetric(index);return true;});
@@ -283,6 +310,10 @@ public class LauncherActivity extends Activity {
             if(info!=null)addFull(body,widgetHost.createView(this,widget,info),dp(110));
             else addFull(body,text("Widget unavailable — remove or replace in settings",12,MUTED,false),-2);
         }catch(RuntimeException e){addFull(body,text("Widget unavailable",12,MUTED,false),-2);}}
+    }
+    private void resizeCard(View card,int height){
+        android.view.ViewGroup.LayoutParams params=card.getLayoutParams();
+        if(params.height!=height){params.height=height;card.setLayoutParams(params);}
     }
     private LinearLayout renderNavigation(){
         LinearLayout nav=column(6);nav.setBackground(shape(PANEL,12));
