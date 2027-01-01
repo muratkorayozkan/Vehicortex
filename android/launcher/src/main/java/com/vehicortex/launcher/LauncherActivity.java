@@ -62,12 +62,12 @@ public class LauncherActivity extends Activity {
             TEXT=0xffedf5f6, MUTED=0xffaac0ca, ACCENT=0xff69e0c7;
     private static final String[] SLOTS={"Navigation","Music","Phone","Favorite","Radio","Camera"};
     private static final String INSPECTOR="com.vehicortex.inspector";
-    private static final int HOME=0, DRAWER=1, CONFIG=2, VEHICLE=3, TRIPS=4, PREVIEW=5, ASSISTANT=6, SAVER=7, SCENARIO=8, MEDIA=9, NAVIGATION=10;
+    private static final int HOME=0, DRAWER=1, CONFIG=2, VEHICLE=3, TRIPS=4, PREVIEW=5, ASSISTANT=6, SAVER=7, SCENARIO=8, MEDIA=9, NAVIGATION=10, OEM_TRIPS=11;
     private static final int LOCATION_PERMISSION=12, BT_PERMISSION=13, WIDGET_PICK=14,WIDGET_CONFIG=15,TRIP_EXPORT=16;
     private static final VehicleState.Signal[] DEFAULT_METRICS={VehicleState.Signal.FUEL,VehicleState.Signal.COOLANT,VehicleState.Signal.VOLTAGE,VehicleState.Signal.RANGE};
     private final VehicleState live=new VehicleState(), demo=VehicleState.demo();
     private NwdTelemetry oem;
-    private TextView oemStatus;
+    private TextView oemStatus, oemDoorStatus, outsideValue, outsideOrigin;
     private final EnumMap<VehicleState.Signal,TextView> readings=new EnumMap<>(VehicleState.Signal.class);
     private final EnumMap<VehicleState.Signal,TextView> provenance=new EnumMap<>(VehicleState.Signal.class);
     private boolean scenarioPlaying;
@@ -127,7 +127,7 @@ public class LauncherActivity extends Activity {
         super.onCreate(state);
         prefs=getSharedPreferences("launcher_favorites_v1",MODE_PRIVATE);
         if(state!=null){page=state.getInt("page",HOME);query=state.getString("query","");}
-        if(page<HOME||page>NAVIGATION||page==PREVIEW||page==SAVER||page==SCENARIO)page=HOME;
+        if(page<HOME||page>OEM_TRIPS||page==PREVIEW||page==SAVER||page==SCENARIO)page=HOME;
         oem=new NwdTelemetry(this,live);
         widgetHost=new AppWidgetHost(this,401);
         if(state!=null)pendingWidget=state.getInt("pendingWidget",-1);
@@ -167,7 +167,8 @@ public class LauncherActivity extends Activity {
     private int carColor(){String c=prefs.getString("car_color","Blue");return "Silver".equals(c)?0xff9daebd:"Graphite".equals(c)?0xff4c5564:0xff46617b;}
     private String displayed(VehicleState state,VehicleState.Signal signal,long now){VehicleState.Reading r=state.read(signal,now);
         if(r==null)return signal.unit.isEmpty()?"—":"— "+signal.unit;if(signal.binary())return tr(r.value==1?"ON":"OFF");
-        int decimals=signal.unit.equals("bar")||signal.unit.equals("L/100 km")||signal==VehicleState.Signal.VOLTAGE?1:0;
+        if(signal.tripTime()){long minutes=(long)r.value;return String.format(uiLocale(),"%d:%02d",minutes/60,minutes%60);}
+        int decimals=signal.oneDecimal()?1:0;
         return String.format(uiLocale(),"%."+decimals+"f %s",r.value,signal.unit);
     }
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
@@ -200,14 +201,14 @@ public class LauncherActivity extends Activity {
         turkish=LauncherStrings.turkish(prefs.getString("language","system"),Locale.getDefault());light=isLight();BG=light?0xffedf3f7:0xff0b1019;PANEL=light?0xfff9fcff:0xff151e2c;TILE=light?0xffdce8ed:0xff243345;TEXT=light?0xff142538:0xffedf5f6;MUTED=light?0xff456172:0xffaac0ca;ACCENT=light?0xff08776e:0xff69e0c7;
         getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(light?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR:0);
-        readings.clear();provenance.clear();graphics.clear();scenarioStatus=null;scenarioPlay=null;oemStatus=null;statusLine=liveCoverage=mediaTitle=mediaSubtitle=tripSummary=nowPlayingVolume=null;albumArt=null;lastMediaArt=null;mediaProgress=null;mediaPlay=mediaPrevious=mediaNext=null;
+        readings.clear();provenance.clear();graphics.clear();scenarioStatus=null;scenarioPlay=null;oemStatus=oemDoorStatus=outsideValue=outsideOrigin=null;statusLine=liveCoverage=mediaTitle=mediaSubtitle=tripSummary=nowPlayingVolume=null;albumArt=null;lastMediaArt=null;mediaProgress=null;mediaPlay=mediaPrevious=mediaNext=null;
         int margin=split()?4:10;root=column(margin);root.setBackgroundColor(BG);root.setFocusableInTouchMode(true);
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,insets)->{
             v.setPadding(dp(margin)+insets.getSystemWindowInsetLeft(),dp(margin)+insets.getSystemWindowInsetTop(),
                     dp(margin)+insets.getSystemWindowInsetRight(),dp(margin)+insets.getSystemWindowInsetBottom());return insets;
         });
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);
-        String[] titles={"VEHICORTEX","Applications","Launcher settings","Vehicle data","GPS journeys","PARKED DEMO — NOT LIVE","Local assistant","Screen saver","PARKED SCENARIO — NOT LIVE","Media","Navigation"};
+        String[] titles={"VEHICORTEX","Applications","Launcher settings","Vehicle data","GPS journeys","PARKED DEMO — NOT LIVE","Local assistant","Screen saver","PARKED SCENARIO — NOT LIVE","Media","Navigation","Vehicle Trip A / B"};
         TextView title=text(titles[page],split()?18:23,TEXT,true);
         bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         if(page==HOME){TextClock time=new TextClock(this);time.setFormat24Hour("d MMM · HH:mm");time.setFormat12Hour("d MMM · h:mm a");time.setTextColor(TEXT);time.setTextSize(14);bar.addView(time);bar.addView(button("Customize",v->navigate(CONFIG)));}
@@ -225,6 +226,7 @@ public class LauncherActivity extends Activity {
         else if(page==SCENARIO)renderScenario(body);
         else if(page==MEDIA)addFull(body,renderMedia(),-2);
         else if(page==NAVIGATION)addFull(body,renderNavigation(),-2);
+        else if(page==OEM_TRIPS)renderOemTrips(body);
         else addFull(body,text(" ",18,TEXT,false),-2);
         if(page==HOME){
             LinearLayout dock=new LinearLayout(this);
@@ -252,11 +254,23 @@ public class LauncherActivity extends Activity {
     private void renderHome(LinearLayout body){
         statusLine=text("Vehicle data unavailable",11,MUTED,false);body.addView(statusLine);
         LinearLayout cockpit=column(0);
+        LinearLayout vehicleRow=row();
+        LinearLayout.LayoutParams carLayout=new LinearLayout.LayoutParams(0,dp(LauncherPolicy.homeVehicleHeightDp(getResources().getConfiguration().screenHeightDp,split())),1);
+        carLayout.setMargins(dp(4),dp(4),dp(4),dp(4));
+        vehicleRow.addView(gauge(live,null,"Vehicle status"),carLayout);
+        LinearLayout outside=column(8);outside.setGravity(Gravity.CENTER);outside.setBackground(shape(PANEL,12));
+        outside.addView(text("Outside",12,MUTED,false));
+        outsideValue=text("— °C",24,TEXT,true);outside.addView(outsideValue);
+        outsideOrigin=text("Unavailable",10,MUTED,false);outside.addView(outsideOrigin);
+        LinearLayout.LayoutParams tempLayout=new LinearLayout.LayoutParams(dp(split()?132:100),-2);tempLayout.setMargins(dp(4),dp(4),dp(4),dp(4));
+        LinearLayout side=column(0);side.addView(outside,new LinearLayout.LayoutParams(-1,-2));
+        addFull(side,button("Trip A / B",v->navigate(OEM_TRIPS)),-2);vehicleRow.addView(side,tempLayout);
+        outside.setOnClickListener(v->navigate(VEHICLE));cockpit.addView(vehicleRow);
         LinearLayout gauges=row();
         int gaugeHeight=dp(LauncherPolicy.homeGaugeHeightDp(getResources().getConfiguration().screenHeightDp,split()));
         addWeighted(gauges,gauge(live,VehicleState.Signal.SPEED,"Speed"),gaugeHeight);
         addWeighted(gauges,gauge(live,VehicleState.Signal.RPM,"Engine RPM"),gaugeHeight);
-        addWeighted(gauges,gauge(live,null,"Vehicle status"),gaugeHeight);cockpit.addView(gauges);
+        cockpit.addView(gauges);
         LinearLayout metrics=row();
         for(int i=0;i<metricCount();i++){final int index=i;VehicleState.Signal signal=metric(i);View card=vehicleMetric(signal,live);
             card.setOnClickListener(v->navigate(VEHICLE));card.setOnLongClickListener(v->{chooseMetric(index);return true;});
@@ -264,8 +278,6 @@ public class LauncherActivity extends Activity {
             if(!split()&&i==1&&metricCount()>2){cockpit.addView(metrics);metrics=row();}
         }cockpit.addView(metrics);
         body.addView(cockpit);
-        LinearLayout favorites=row();
-        for(int i=2;i<4;i++){addWeighted(favorites,favoriteTile(i),dp(72));}body.addView(favorites);
         int widget=prefs.getInt("widget_id",-1);
         if(widget>=0){try{AppWidgetProviderInfo info=AppWidgetManager.getInstance(this).getAppWidgetInfo(widget);
             if(info!=null)addFull(body,widgetHost.createView(this,widget,info),dp(110));
@@ -325,12 +337,33 @@ public class LauncherActivity extends Activity {
     private void renderVehicle(LinearLayout body){
         addFull(body,text("OEM values are read-only; cached settings do not prove CAN connectivity.",13,MUTED,false),-2);
         oemStatus=text("",12,MUTED,false);addFull(body,oemStatus,-2);
+        oemDoorStatus=text("",12,MUTED,false);addFull(body,oemDoorStatus,-2);
         liveCoverage=text("",12,ACCENT,true);addFull(body,liveCoverage,-2);
+        addFull(body,button("Trip A / B",v->navigate(OEM_TRIPS)),-2);
         LinearLayout row=row();int n=0;
         for(VehicleState.Signal signal:VehicleState.Signal.values()){addWeighted(row,vehicleMetric(signal,live),-2);if(++n%(split()?4:2)==0){body.addView(row);row=row();}}
         if(n%(split()?4:2)!=0)body.addView(row);
         addFull(body,button("Parked vehicle graphic demo",v->navigate(PREVIEW)),-2);
         addFull(body,button("Replay scenario",v->navigate(SCENARIO)),-2);
+    }
+    private void renderOemTrips(LinearLayout body){
+        addFull(body,text("Vehicle trip values are separate from GPS journeys. Direct OEM access is not verified.",13,MUTED,false),-2);
+        LinearLayout trips=row();
+        VehicleState.Signal[][] groups={{VehicleState.Signal.TRIP_A_DISTANCE,VehicleState.Signal.TRIP_A_CONSUMPTION,VehicleState.Signal.TRIP_A_SPEED,VehicleState.Signal.TRIP_A_TIME},
+            {VehicleState.Signal.TRIP_B_DISTANCE,VehicleState.Signal.TRIP_B_CONSUMPTION,VehicleState.Signal.TRIP_B_SPEED,VehicleState.Signal.TRIP_B_TIME}};
+        for(int i=0;i<groups.length;i++){
+            LinearLayout card=column(6);card.setBackground(shape(PANEL,12));card.addView(text(i==0?"Trip A":"Trip B",19,TEXT,true));
+            for(VehicleState.Signal signal:groups[i])addFull(card,vehicleMetric(signal,live),-2);
+            if(split())addWeighted(trips,card,-2);else addFull(body,card,-2);
+        }
+        if(split())body.addView(trips);
+        if(oem.supported())addFull(body,button("Open factory driving data",v->openFactoryTripApp()),-2);
+    }
+    private void openFactoryTripApp(){
+        // User-initiated navigation only. Never press Reset, request CAN data or invoke private services.
+        Intent intent=getPackageManager().getLaunchIntentForPackage("com.nwd.can.setting");
+        if(intent==null)intent=new Intent().setComponent(new ComponentName("com.nwd.can.setting","com.nwd.can.setting.ui.MainActivity"));
+        try{startActivity(intent);}catch(ActivityNotFoundException|SecurityException e){toast("App unavailable");}
     }
     private void renderPreview(LinearLayout body){
         addFull(body,text("DEMO only. Switches change this schematic, never the vehicle.",15,ACCENT,true),-2);
@@ -368,21 +401,6 @@ public class LauncherActivity extends Activity {
         body.setGravity(Gravity.CENTER);TextClock clock=new TextClock(this);clock.setFormat24Hour("HH:mm");clock.setFormat12Hour("h:mm a");clock.setTextSize(52);clock.setTextColor(TEXT);body.addView(clock);
         TextClock day=new TextClock(this);day.setFormat24Hour("EEEE, d MMMM");day.setFormat12Hour("EEEE, d MMMM");day.setTextColor(MUTED);body.addView(day);
         addFull(body,button("Return to dashboard",v->navigate(HOME)),-2);
-    }
-    private View favoriteTile(int index){
-        AppEntry entry=findFavorite(index);
-        LinearLayout tile=column(split()?6:9);tile.setGravity(Gravity.CENTER);tile.setBackground(shape(TILE,13));tile.setFocusable(true);
-        if(entry!=null){
-            ImageView icon=new ImageView(this);icon.setImageDrawable(entry.icon);tile.addView(icon,new LinearLayout.LayoutParams(dp(split()?26:32),dp(split()?26:32)));
-        }else{
-            TextView plus=text("+",25,ACCENT,true);plus.setGravity(Gravity.CENTER);tile.addView(plus);
-        }
-        TextView label=text(SLOTS[index],14,TEXT,true);label.setGravity(Gravity.CENTER);label.setMaxLines(1);tile.addView(label);
-        TextView sub=text(entry!=null?entry.label:"Choose app",11,MUTED,false);if(entry!=null)sub.setText(entry.label);sub.setGravity(Gravity.CENTER);sub.setMaxLines(1);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(sub);
-        tile.setContentDescription(tr(SLOTS[index])+". "+(entry==null?tr("Choose app"):entry.label));
-        tile.setOnClickListener(v->{if(entry==null)chooseFavorite(index);else launch(entry);});
-        tile.setOnLongClickListener(v->{chooseFavorite(index);return true;});
-        return tile;
     }
     private void reloadApps(){
         apps.clear();
@@ -470,7 +488,8 @@ public class LauncherActivity extends Activity {
         addFull(body,button(tr("Idle clock")+": "+tr(prefs.getBoolean("idle_saver",false)?"On":"Off"),v->{prefs.edit().putBoolean("idle_saver",!prefs.getBoolean("idle_saver",false)).apply();render();}),-2);
         addFull(body,button("Add / replace Android widget",v->pickWidget()),-2);
         addFull(body,button("Remove Android widget",v->{int id=prefs.getInt("widget_id",-1);if(id>=0)widgetHost.deleteAppWidgetId(id);prefs.edit().remove("widget_id").apply();render();}),-2);
-        for(int i=0;i<SLOTS.length;i++){
+        // Preserve the stored slot indices for navigation, music, radio and camera.
+        for(int i:new int[]{0,1,4,5}){
             final int index=i;AppEntry a=findFavorite(i);
             addFull(body,button(tr(SLOTS[i])+" · "+(a==null?tr("Choose app"):a.label),v->chooseFavorite(index)),-2);
         }
@@ -515,6 +534,15 @@ public class LauncherActivity extends Activity {
             updateDescription(e.getValue(),tr(signal.label)+" "+display+" "+source);
         }
         if(oemStatus!=null){String key=oem.lastKey(now);updateText(oemStatus,tr(oem.enabled()?"OEM K2401 detected":"OEM data not enabled")+" · "+tr("Last steering key")+": "+(key==null?"—":tr(key)));}
+        if(outsideValue!=null){
+            updateText(outsideValue,displayed(live,VehicleState.Signal.OUTSIDE,now));
+            VehicleState.Reading r=live.read(VehicleState.Signal.OUTSIDE,now);
+            updateText(outsideOrigin,r==null?tr(LauncherPolicy.availabilityLabel(live.availability(VehicleState.Signal.OUTSIDE,now))):r.source.name()+" · "+(r.ageMs(now)/1000)+" s");
+        }
+        if(oemDoorStatus!=null){
+            String status=tr("Front door packets")+": "+oem.doorPackets()+" · "+tr(oem.doorRoutingLabel());
+            updateText(oemDoorStatus,status);
+        }
         if(liveCoverage!=null){
             LauncherPolicy.Coverage c=LauncherPolicy.coverage(live,now);
             updateText(liveCoverage,tr("Live signals")+": "+(c.reported+c.estimated)+"/"+c.total+"  •  "+tr("REPORTED")+" "+c.reported+"  •  "+tr("ESTIMATED")+" "+c.estimated+"  •  "+tr("Unavailable")+" "+c.unknown

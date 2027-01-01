@@ -2,7 +2,7 @@
 
 ![Vehicortex — automotive intelligence platform](assets/brand/vehicortex-cover.svg)
 
-![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-lightgrey) ![Status](https://img.shields.io/badge/status-R%26D-blue) ![Target](https://img.shields.io/badge/target-Android-3DDC84) ![Inspector](https://img.shields.io/badge/Inspector-v0.14.0--dev-5C3EE8) ![Launcher](https://img.shields.io/badge/Launcher-v0.8.0--dev-087E8B)
+![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-lightgrey) ![Status](https://img.shields.io/badge/status-R%26D-blue) ![Target](https://img.shields.io/badge/target-Android-3DDC84) ![Inspector](https://img.shields.io/badge/Inspector-v0.14.0--dev-5C3EE8) ![Launcher](https://img.shields.io/badge/Launcher-v0.10.0--dev-087E8B)
 
 **The intelligence behind your vehicle.**
 
@@ -16,7 +16,7 @@ One repository, one main branch, two independently installable Android applicati
 | --- | --- | --- |
 | **Vehicortex Platform** | Shared vehicle data, diagnostics, vision and integration architecture | Active R&D |
 | **Vehicortex Inspector** | Hardware discovery, diagnostics and vision research laboratory | [v0.15.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.15.0-dev-53127861423-1) |
-| **Vehicortex Launcher** | Vehicle-oriented Android home screen and digital cockpit | [v0.8.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.8.0-dev-53122982568-1) |
+| **Vehicortex Launcher** | Vehicle-oriented Android home screen and digital cockpit | [Launcher prereleases](https://github.com/muratkorayozkan/Vehicortex/releases) |
 
 The **Local Assistant** is an additional planned capability, currently represented by an empty menu in both applications, not a third APK.
 
@@ -46,9 +46,9 @@ Standalone, user-selectable Android launcher designed for widescreen vehicle dis
 - Wi-Fi/network, Bluetooth and GPS status; light, dark and time-based automatic themes.
 - Configurable app shortcuts, searchable application drawer, Android widget hosting, clock/screen saver, and shortcuts to navigation, radio, camera, Inspector and Local Assistant.
 
-Raw CAN/OBD/MCU live telemetry and direct camera integration are not yet established. Development Launcher 0.9.0-dev adds experimental read-only K2401/Hiworld OEM display data and a compact icon dock; ordinary APK access and final head-unit compatibility remain pending. Launcher does not replace the factory HOME app automatically.
+Raw CAN/OBD/MCU live telemetry and direct camera integration are not yet established. Development Launcher 0.10.0-dev builds on the experimental read-only K2401/Hiworld OEM adapter and compact icon dock with an original Egea-inspired vehicle-first cockpit, OEM outside-temperature parsing and Trip A/B placeholders. General illumination was observed in the head-unit app; positional door delivery, temperature reception, trip transport and final head-unit compatibility require physical verification. Launcher does not replace the factory HOME app automatically.
 
-[Launcher build and user guide](android/launcher/README.md) · [Launcher releases](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.8.0-dev-53122982568-1)
+[Launcher build and user guide](android/launcher/README.md) · [Launcher releases](https://github.com/muratkorayozkan/Vehicortex/releases)
 
 ## Platform development
 
@@ -112,6 +112,7 @@ Arrows show code dependencies and feature relationships, not runtime communicati
 
 ## Latest development source
 
+- Launcher **v0.10.0-dev**: vehicle-first cockpit, dynamic door illustration, outside-temperature parser, positional packet diagnostics and separate OEM Trip A/B view. See [release notes](docs/releases/launcher/0.10.0-dev.md); physical validation pending.
 - Launcher **v0.9.0-dev**: experimental OEM illumination, opening and front-door indicators, reverse events, steering-key observation and bottom icon dock with dedicated Media/Navigation pages. Android CI and physical APK validation pending.
 
 - Inspector **v0.15.0-dev**: bounded feature-assisted registration with independent wide-overlap validation, minor synthetic viewpoint perturbations, detailed rejection diagnostics and a feature benchmark. [Android CI passed](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53127861423); private five-frame camera retest pending.

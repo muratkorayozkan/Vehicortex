@@ -7,6 +7,7 @@ public final class NwdSignals {
     public static final String DOOR_STATE="com.nwd.ACTION_CAN_DOOR_STATE_CHANGE";
     public static final String REVERSE="com.android.action.ACTION_BACKCAR_STATE_CHANGE";
     public static final String ILLUMINATION="com.nwd.ACTION_ILL_STATE_CHANGE";
+    public static final String OUTSIDE="com.nwd.android.ACTION_STATUSBAR_STRING";
     public static final String KEY="com.nwd.action.ACTION_KEY_VALUE";
     public static Integer binary(Object value){
         if(value instanceof Byte||value instanceof Short||value instanceof Integer){
@@ -29,6 +30,22 @@ public final class NwdSignals {
         snapshot(s,VehicleState.Signal.DOOR_FR,(mask&0x40)!=0?1:0,now);
         snapshot(s,VehicleState.Signal.OPENINGS,(mask&0xfc)!=0?1:0,now);
         return true;
+    }
+    /** OEM sender publishes an explicitly unit-bearing status-bar temperature on change. */
+    public static boolean outside(VehicleState s,Object value,long now){
+        if(!(value instanceof String))return false;
+        String raw=((String)value).trim();if(raw.length()>24)return false;
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile("^([+-]?[0-9]{1,3}(?:[.,][0-9]{1,2})?)\\s*(℃|℉|°C|°F)$").matcher(raw);
+        if(!m.matches())return false;
+        double v=Double.parseDouble(m.group(1).replace(',','.'));
+        if(v==-40)return false; // vendor sentinel is suppressed by its sender
+        if("℉".equals(m.group(2))||"°F".equals(m.group(2)))v=(v-32)*5/9;
+        return s.put(VehicleState.Signal.OUTSIDE,v,VehicleState.Source.OEM,now);
+    }
+    /** A route hint never grants permission or assumes a packet was delivered. */
+    public static String doorRoutingLabel(String target,String ownPackage){
+        if(target==null||target.trim().isEmpty())return "OEM door route not reported";
+        return target.equals(ownPackage)?"OEM door route to Vehicortex":"OEM routes data to another app";
     }
     public static boolean reverse(VehicleState s,Object from,Object value,long now){
         if(!Integer.valueOf(1).equals(binary(from))||binary(value)==null)return false;

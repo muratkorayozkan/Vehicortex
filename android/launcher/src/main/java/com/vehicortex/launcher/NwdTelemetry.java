@@ -20,7 +20,10 @@ final class NwdTelemetry {
     private final VehicleState state;
     private boolean enabled,registered,foreground;
     private String lastKey;
-    private long keyAt,doorPacketAt=-1;
+    private long keyAt,doorPacketAt=-1,pausedAt=-1;
+    private int doorPackets;
+    private String doorRoute;
+    private VehicleState.Reading lastOutside;
     NwdTelemetry(Context context,VehicleState state){this.context=context;this.state=state;}
     private boolean systemPackage(String name){
         try{
@@ -30,25 +33,29 @@ final class NwdTelemetry {
     }
     boolean supported(){return systemPackage("com.nwd.can.setting")&&systemPackage("com.nwd.backcar");}
     boolean enabled(){return enabled;}
+    int doorPackets(){return doorPackets;}
+    String doorRoutingLabel(){return NwdSignals.doorRoutingLabel(doorRoute,context.getPackageName());}
     String lastKey(long now){return lastKey!=null&&now>=keyAt&&now-keyAt<=5000?lastKey:null;}
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
     void resume(boolean allowed){
-        foreground=true;enabled=allowed&&supported();
+        foreground=true;pausedAt=-1;enabled=allowed&&supported();
         if(!enabled){stop();return;}
         if(!registered){
             IntentFilter f=new IntentFilter();
-            for(String action:new String[]{NwdSignals.DOOR_DATA,NwdSignals.DOOR_STATE,NwdSignals.REVERSE,NwdSignals.ILLUMINATION,NwdSignals.KEY})f.addAction(action);
+            for(String action:new String[]{NwdSignals.DOOR_DATA,NwdSignals.DOOR_STATE,NwdSignals.REVERSE,NwdSignals.ILLUMINATION,NwdSignals.KEY,NwdSignals.OUTSIDE})f.addAction(action);
             try{
                 if(Build.VERSION.SDK_INT>=33)context.registerReceiver(receiver,f,Context.RECEIVER_EXPORTED);
                 else context.registerReceiver(receiver,f);
                 registered=true;
             }catch(RuntimeException ignored){/* settings-only if broadcasts unavailable */}
         }
+        if(lastOutside!=null&&SystemClock.elapsedRealtime()-lastOutside.time<=300000L)
+            state.put(VehicleState.Signal.OUTSIDE,lastOutside.value,VehicleState.Source.OEM,lastOutside.time);
         poll();
     }
-    void pause(){foreground=false;lastKey=null;doorPacketAt=-1;}
+    void pause(){foreground=false;lastKey=null;doorPacketAt=-1;pausedAt=SystemClock.elapsedRealtime();}
     void stop(){
-        foreground=false;enabled=false;lastKey=null;doorPacketAt=-1;
+        foreground=false;enabled=false;lastKey=null;doorPacketAt=-1;pausedAt=-1;doorRoute=null;doorPackets=0;lastOutside=null;
         if(registered){try{context.unregisterReceiver(receiver);}catch(RuntimeException ignored){}registered=false;}
         state.clear(VehicleState.Source.OEM);
     }
@@ -61,11 +68,12 @@ final class NwdTelemetry {
         NwdSignals.snapshot(state,VehicleState.Signal.ILLUMINATION,setting("high_beam_state"),now);
         // The aggregate setting is the only supported initial door state. A packet
         // supplies the position; do not refresh per-door timestamps from the aggregate.
+        doorRoute=setting("can_send_info_package_name");
         String doors=setting("can_door_show_state");
         if((doorPacketAt<0||now-doorPacketAt>VehicleState.MAX_AGE_MS)&&NwdSignals.binary(doors)!=null)NwdSignals.snapshot(state,VehicleState.Signal.OPENINGS,doors,now);
     }
     private final BroadcastReceiver receiver=new BroadcastReceiver(){
-        @Override public void onReceive(Context context,Intent i){
+        @Override public void onReceive(Context ignored,Intent i){
             if(!enabled||isInitialStickyBroadcast()||i==null)return;
             long now=SystemClock.elapsedRealtime();
             try{
@@ -73,9 +81,14 @@ final class NwdTelemetry {
                 // Reverse exit may arrive while OEM camera has paused Launcher.
                 if(NwdSignals.REVERSE.equals(action)&&b!=null){
                     NwdSignals.reverse(state,b.get("extra_check_from"),b.get("extra_back_state"),now);
-                }else if(foreground&&NwdSignals.DOOR_DATA.equals(action)&&b!=null){
+                }else if((foreground||(pausedAt>=0&&now-pausedAt<=10000))&&NwdSignals.DOOR_DATA.equals(action)&&b!=null){
                     Object payload=b.get("extra_data4_out");
-                    if(payload instanceof byte[]&&NwdSignals.doors(state,(byte[])payload,now))doorPacketAt=now;
+                    if(payload instanceof byte[]&&NwdSignals.doors(state,(byte[])payload,now)){doorPacketAt=now;doorPackets++;}
+                }else if(foreground&&NwdSignals.OUTSIDE.equals(action)&&b!=null){
+                    if(NwdSignals.outside(state,b.get("extra_string"),now)){
+                        VehicleState.Reading reading=state.read(VehicleState.Signal.OUTSIDE,now);
+                        if(reading!=null&&reading.source==VehicleState.Source.OEM)lastOutside=reading;
+                    }
                 }else if(foreground&&(NwdSignals.DOOR_STATE.equals(action)||NwdSignals.ILLUMINATION.equals(action))){
                     if(NwdSignals.DOOR_STATE.equals(action)&&b!=null&&NwdSignals.binary(b.get("extra_can_door_state"))!=null)
                         NwdSignals.snapshot(state,VehicleState.Signal.OPENINGS,b.get("extra_can_door_state"),now);

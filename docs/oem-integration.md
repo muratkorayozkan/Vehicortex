@@ -53,3 +53,9 @@ Adapter auto-detects the two system packages `com.nwd.can.setting` and `com.nwd.
 - Test reverse enter/exit and stock camera priority; verify normal return. Try all five steering keys and confirm OEM media actions are not duplicated.
 - Verify the eight-icon bottom dock, Navigation/Media pages, and radio/camera app assignments.
 - Signals, brake, speed, RPM and steering angle are unverified and remain unavailable absent another valid source.
+
+### Parked verification and candidate data paths (0.10.0-dev)
+
+- Physical front-door activity was independently observed in OEM logs as FL/FR, but the existing Vehicortex build received only aggregate openings. The OEM `can_send_info_package_name` setting currently points to the factory launcher; this is evidence of a possible targeted delivery route. Do not change it automatically. The new launcher surfaces the configured route and valid positional packet count. A physical packet delivery test is still required.
+- The OEM outside-temperature sender uses `com.nwd.android.ACTION_STATUSBAR_STRING` with `extra_string`, sent on change. The documented parser accepts explicit Celsius/Fahrenheit units, rejects unrelated text, the vendor sentinel and out-of-range values, and expires the OEM sample after five minutes. Initial broadcast delivery and physical reading comparison remain pending.
+- The OEM driving-data menu exposes Trip A/B distance, average consumption, average speed and elapsed time. The menu can omit fields (not equivalent to zero). No verified external trip broadcast or readable settings value was observed; the UI uses unavailable placeholders and a factory-menu shortcut until a passive source is confirmed. Do not poll proprietary private services, scrape the UI, or reset the vehicle trip counters.

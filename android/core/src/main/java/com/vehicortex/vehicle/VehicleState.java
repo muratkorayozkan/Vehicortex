@@ -24,10 +24,16 @@ public final class VehicleState {
         DOOR_RR("Rear right door","",0,1), TRUNK("Trunk","",0,1),
         IGNITION("Ignition","",0,1), LEFT_INDICATOR("Left indicator","",0,1),
         RIGHT_INDICATOR("Right indicator","",0,1), BRAKE_LIGHT("Brake light","",0,1),
-        ILLUMINATION("Illumination","",0,1), OPENINGS("Any opening","",0,1);
+        ILLUMINATION("Illumination","",0,1), OPENINGS("Any opening","",0,1),
+        TRIP_A_DISTANCE("Trip A distance","km",0,1000000), TRIP_A_CONSUMPTION("Trip A average fuel","L/100 km",0,150),
+        TRIP_A_SPEED("Trip A average speed","km/h",0,300), TRIP_A_TIME("Trip A journey time","min",0,10000000),
+        TRIP_B_DISTANCE("Trip B distance","km",0,1000000), TRIP_B_CONSUMPTION("Trip B average fuel","L/100 km",0,150),
+        TRIP_B_SPEED("Trip B average speed","km/h",0,300), TRIP_B_TIME("Trip B journey time","min",0,10000000);
         public final String label,unit; final double min,max;
         Signal(String l,String u,double min,double max){label=l;unit=u;this.min=min;this.max=max;}
         public boolean binary(){return unit.isEmpty();}
+        public boolean tripTime(){return this==TRIP_A_TIME||this==TRIP_B_TIME;}
+        public boolean oneDecimal(){return this==VOLTAGE||this==OUTSIDE||this==TRIP_A_DISTANCE||this==TRIP_B_DISTANCE||this==TRIP_A_SPEED||this==TRIP_B_SPEED||unit.equals("bar")||unit.equals("L/100 km");}
     }
     public static boolean finite(double value){return !Double.isNaN(value)&&!Double.isInfinite(value);}
     public static final long MAX_AGE_MS=5000;
@@ -62,7 +68,7 @@ public final class VehicleState {
     }
     public boolean put(Signal signal,double value,Source source,long time){
         if(signal==null||source==null||time<0||!finite(value)||value<signal.min||value>signal.max
-                ||(signal.binary()&&value!=0&&value!=1)||(source==Source.DEMO)!=demo)return false;
+                ||(signal.tripTime()&&value!=Math.floor(value))||(signal.binary()&&value!=0&&value!=1)||(source==Source.DEMO)!=demo)return false;
         if(source==Source.GPS&&signal!=Signal.SPEED)return false;
         EnumMap<Source,Reading> bySource=values.get(signal);
         if(bySource==null){bySource=new EnumMap<>(Source.class);values.put(signal,bySource);}
@@ -82,7 +88,7 @@ public final class VehicleState {
         if(bySource==null)return null;
         if(demo){Reading r=bySource.get(Source.DEMO);return r!=null&&now>=r.time?r:null;}
         for(Source source:PRIORITY){Reading r=bySource.get(source);
-            if(r!=null&&now>=r.time&&now-r.time<=maxAge(s))return r;}
+            if(r!=null&&now>=r.time&&now-r.time<=((s==Signal.OUTSIDE&&source==Source.OEM)?300000L:maxAge(s)))return r;}
         return null;
     }
     /** Explain missing effective data without exposing or reusing a stale value.
@@ -108,7 +114,8 @@ public final class VehicleState {
     public String display(Signal s,long now){
         Reading r=read(s,now);if(r==null)return s.unit.isEmpty()?"—":"— "+s.unit;
         if(s.binary())return r.value==1?"ON":"OFF";
-        int decimals=s==Signal.VOLTAGE||s.unit.equals("bar")||s.unit.equals("L/100 km")?1:0;
+        if(s.tripTime()){long minutes=(long)r.value;return String.format(Locale.ROOT,"%d:%02d",minutes/60,minutes%60);}
+        int decimals=s.oneDecimal()?1:0;
         return String.format(Locale.getDefault(),"%."+decimals+"f %s",r.value,s.unit);
     }
     public boolean active(Signal s,long now){Reading r=read(s,now);return r!=null&&r.value==1;}

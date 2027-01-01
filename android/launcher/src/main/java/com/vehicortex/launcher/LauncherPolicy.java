@@ -14,7 +14,11 @@ final class LauncherPolicy {
      * The same 1024×600 pixels can represent 400 dp or 600 dp depending on density. */
     static int homeGaugeHeightDp(int heightDp,boolean split) {
         if(heightDp<340)return 96;
-        return split&&heightDp>=460?164:112;
+        return split&&heightDp>=460?136:112;
+    }
+    static int homeVehicleHeightDp(int heightDp,boolean split){
+        if(heightDp<340)return 112;
+        return split&&heightDp>=460?184:140;
     }
     static String fold(String s) {
         if (s == null) return "";
