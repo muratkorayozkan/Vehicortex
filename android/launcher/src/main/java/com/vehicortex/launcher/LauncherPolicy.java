@@ -41,6 +41,19 @@ final class LauncherPolicy {
             :firstDifferent(primary,artist,displaySubtitle,displayDescription,source);
         return new MediaText(primary,secondary);
     }
+    /** Estimate a media-session position in milliseconds without narrowing the base
+     * position to float or wrapping a long addition. Invalid metadata is not extrapolated. */
+    static long mediaPosition(long reported,long updatedAt,long now,float speed,boolean playing){
+        long base=Math.max(0L,reported);
+        if(reported<0||!playing||updatedAt<=0||now<=updatedAt
+                ||Float.isNaN(speed)||Float.isInfinite(speed))return base;
+        // Both timestamps are positive and ordered, so subtraction cannot overflow.
+        // Math.round(double) explicitly rounds and saturates at the long boundaries.
+        long delta=Math.round((double)(now-updatedAt)*speed);
+        if(delta>Long.MAX_VALUE-base)return Long.MAX_VALUE;
+        if(delta < -base)return 0L;
+        return base+delta;
+    }
     /** Counts effective fresh readings, not connected transports or supported vehicle features. */
     static final class Coverage {
         final int total=VehicleState.Signal.values().length;

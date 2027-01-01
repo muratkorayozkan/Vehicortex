@@ -676,7 +676,7 @@ public class LauncherActivity extends Activity {
             for(MediaController c:sessions){if(!preferred.isEmpty()&&!preferred.equals(c.getPackageName()))continue;if(controller==null)controller=c;PlaybackState state=c.getPlaybackState();if(state!=null&&state.getState()==PlaybackState.STATE_PLAYING){controller=c;break;}}
         }catch(RuntimeException ignored){}
         boolean playing=false;long actions=0,duration=0,position=0;String title="Media",sub="No active source";android.graphics.Bitmap art=null;
-        if(controller!=null){try{PlaybackState state=controller.getPlaybackState();if(state!=null){playing=state.getState()==PlaybackState.STATE_PLAYING;actions=state.getActions();position=Math.max(0,state.getPosition());if(playing&&state.getLastPositionUpdateTime()>0)position+=Math.max(0,SystemClock.elapsedRealtime()-state.getLastPositionUpdateTime())*state.getPlaybackSpeed();}
+        if(controller!=null){try{PlaybackState state=controller.getPlaybackState();if(state!=null){playing=state.getState()==PlaybackState.STATE_PLAYING;actions=state.getActions();position=LauncherPolicy.mediaPosition(state.getPosition(),state.getLastPositionUpdateTime(),SystemClock.elapsedRealtime(),state.getPlaybackSpeed(),playing);}
             String source=controller.getPackageName();
             boolean radio=OemDiscovery.radioCandidate(source);
             MediaMetadata m=controller.getMetadata();

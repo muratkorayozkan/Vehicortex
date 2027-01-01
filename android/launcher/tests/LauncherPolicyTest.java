@@ -159,6 +159,19 @@ public final class LauncherPolicyTest {
         check(com.vehicortex.vehicle.NwdSignals.key(2,99,false)==null,"unknown key ignored");
         nwd.clear(VehicleState.Source.OEM);
         check(LauncherPolicy.coverage(nwd,212).source(VehicleState.Source.OEM)==0,"OEM clear");
+        check(LauncherPolicy.mediaPosition(5000,1000,2000,1f,true)==6000,"normal playback extrapolation");
+        check(LauncherPolicy.mediaPosition(5000,1000,2001,1.5f,true)==6502,"explicit fractional-rate rounding");
+        check(LauncherPolicy.mediaPosition(16777217L,1000,1001,1f,true)==16777218L,"large position preserves integer precision");
+        check(LauncherPolicy.mediaPosition(5000,1000,2000,1f,false)==5000,"paused playback stays unchanged");
+        check(LauncherPolicy.mediaPosition(5000,2000,1000,1f,true)==5000,"future timestamp ignored");
+        check(LauncherPolicy.mediaPosition(5000,0,2000,1f,true)==5000,"missing timestamp ignored");
+        check(LauncherPolicy.mediaPosition(-1,1000,2000,1f,true)==0,"unknown position not extrapolated");
+        check(LauncherPolicy.mediaPosition(5000,1000,2000,Float.NaN,true)==5000,"NaN rate ignored");
+        check(LauncherPolicy.mediaPosition(5000,1000,2000,Float.POSITIVE_INFINITY,true)==5000,"infinite rate ignored");
+        check(LauncherPolicy.mediaPosition(5000,1000,2000,-1f,true)==4000,"negative rate bounded");
+        check(LauncherPolicy.mediaPosition(20,1000,2000,-1f,true)==0,"negative position clamped");
+        check(LauncherPolicy.mediaPosition(Long.MAX_VALUE-5,1,100,1f,true)==Long.MAX_VALUE,"position addition saturates");
+        check(LauncherPolicy.mediaPosition(20,1,Long.MAX_VALUE,Float.MAX_VALUE,true)==Long.MAX_VALUE,"large rate saturates");
         System.out.println("PASS: "+count+" launcher policy checks");
     }
 }
