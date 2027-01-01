@@ -97,7 +97,7 @@ final class NwdTelemetry {
                     String key=NwdSignals.key(b.get("keyType"),b.get("keyValue"),b.get("isLongClick"));
                     if(key!=null){lastKey=key;keyAt=now;}
                 }
-            }catch(RuntimeException ignored){/* malformed or unreadable OEM parcel */}
+            }catch(RuntimeException malformedParcel){/* malformed or unreadable OEM parcel */}
         }
     };
 }
