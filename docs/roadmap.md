@@ -148,8 +148,8 @@ The Launcher owns the user interface and permissions. New Kotlin Android code re
 - Added lightweight GPS position and motion-derived cardinal direction with stale/uncertain/mock fixes rejected; reported projection connection is separate from route guidance. No map SDK, map tiles, geocoding or location persistence.
 - Android build/lint, Kotlin tests, landscape screenshot inspection, download/native recognition, GPS and real ZLink/Hiworld coexistence remain verification gates. TTS and command routing are deferred to the next increment.
 
-### 0.14.0-dev source candidate
+### 0.14.0-dev — released
 
 - Implemented Android Geocoder on a single background worker, bounded district/city cache, rounded coordinates, coarse marker, separate naming toggle and honest unavailable state. No raw coordinates on Home and no map SDK.
 - Added independent TensorFlow Lite CPU classifier contract, no model asset or training. Vosk is panel-only; steering/manual activation prioritized and no Home microphone capture. Real OEM key mapping remains pending.
-- Android CI, on-device geocoder/provider availability, APK ABI compatibility, idle/active resource measurements and parked head-unit steering/media/audio coexistence tests remain open. Future training and threshold calibration, TTS and command execution are separate tasks.
+- [Android CI passed](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53335263194) (217 policy checks, 15 Python harness checks, Kotlin tests, build/lint and API 29/31 landscape UI); [APK and checksum published](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.14.0-dev-53335263194-1). On-device geocoder/provider availability, head-unit ABI compatibility, idle/active resource measurements and parked steering/media/audio coexistence tests remain open. Future training and threshold calibration, TTS and command execution are separate tasks.
