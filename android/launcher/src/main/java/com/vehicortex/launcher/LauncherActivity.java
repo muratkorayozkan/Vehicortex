@@ -642,12 +642,16 @@ public class LauncherActivity extends Activity {
         AppEntry assigned=findFavorite(0);nav.addView(text(assigned==null?"Select navigation app":assigned.label,12,MUTED,false));
         nav.addView(button("Open navigation",v->openSlot(0)));
         nav.addView(renderHomeNavigation());
-        nav.addView(button(!navLocationGranted()?"Enable location":tr("Navigation location")+": "+tr(prefs.getBoolean("navigation_gps",true)?"On":"Off"),v->toggleNavGps()));
-        nav.addView(button(tr("Location names")+": "+tr(prefs.getBoolean("navigation_place_names",true)?"On":"Off"),v->{
+        Button location=button(!navLocationGranted()?"Enable location":tr("Navigation location")+": "+tr(prefs.getBoolean("navigation_gps",true)?"On":"Off"),v->toggleNavGps());
+        Button names=button(tr("Location names")+": "+tr(prefs.getBoolean("navigation_place_names",true)?"On":"Off"),v->{
             prefs.edit().putBoolean("navigation_place_names",!prefs.getBoolean("navigation_place_names",true)).apply();
             places.clear();render();
-        }));
-        nav.addView(text("Location names use the device geocoding service with rounded coordinates.",11,MUTED,false));
+        });
+        if(split()){
+            LinearLayout locationControls=row();
+            addWeighted(locationControls,location,-2);addWeighted(locationControls,names,-2);
+            nav.addView(locationControls);
+        }else{nav.addView(location);nav.addView(names);}
         if(projection.installed())addProjection(nav);
         LinearLayout destinations=row();
         String[] destinationLabels={"Home destination","Work destination","Other destination"};
@@ -656,6 +660,7 @@ public class LauncherActivity extends Activity {
         }
         if(destinations.getChildCount()>0)nav.addView(destinations);
         else nav.addView(button("Edit destinations",v->editDestinations()));
+        nav.addView(text("Location names use the device geocoding service with rounded coordinates.",11,MUTED,false));
         nav.addView(text("Opens a map search; no embedded route or ETA.",11,MUTED,false));
         nav.addView(button("GPS journey",v->navigate(TRIPS)));
         return nav;

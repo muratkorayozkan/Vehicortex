@@ -23,6 +23,31 @@ class DialogActionTests(unittest.TestCase):
         self.assertIsNone(smoke.find_dialog_action(root, "android:id/button2", "Cancel"))
 
 
+class ScrollLookupTests(unittest.TestCase):
+    def test_offscreen_control_is_found_after_swipe(self):
+        before = ET.fromstring('<hierarchy><node scrollable="true" bounds="[0,40][1000,570]"/></hierarchy>')
+        after = ET.fromstring('<hierarchy><node text="Edit destinations" enabled="true" bounds="[20,400][300,450]"/></hierarchy>')
+        with patch.object(smoke, "dump", side_effect=[before, after]), patch.object(smoke, "shell") as shell, patch.object(smoke.time, "sleep"):
+            node = smoke.expect_scroll("Edit destinations")
+            self.assertEqual(node.get("text"), "Edit destinations")
+            shell.assert_called_once()
+            self.assertEqual(shell.call_args.args[:2], ("input", "swipe"))
+
+    def test_missing_control_still_fails_after_bounded_scroll(self):
+        tree = ET.fromstring('<hierarchy><node scrollable="true" bounds="[0,40][1000,570]"/></hierarchy>')
+        with patch.object(smoke, "dump", return_value=tree), patch.object(smoke, "shell") as shell, patch.object(smoke.time, "sleep"):
+            with self.assertRaisesRegex(AssertionError, "Could not scroll to"):
+                smoke.expect_scroll("Edit destinations", max_swipes=2)
+            self.assertEqual(shell.call_count, 2)
+
+    def test_disabled_scrolled_control_is_not_clicked(self):
+        tree = ET.fromstring('<hierarchy><node text="Edit destinations" enabled="false" bounds="[20,400][300,450]"/></hierarchy>')
+        with patch.object(smoke, "dump", return_value=tree), patch.object(smoke, "click_node") as click:
+            with self.assertRaisesRegex(AssertionError, "Disabled UI control"):
+                smoke.click_scroll("Edit destinations")
+            click.assert_not_called()
+
+
 class FrameworkHealthTests(unittest.TestCase):
     def test_healthy(self):
         with patch.object(smoke, "adb", return_value=""), patch.object(

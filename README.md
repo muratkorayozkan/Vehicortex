@@ -170,7 +170,7 @@ Launcher v0.13.0-dev and Inspector v0.15.0-dev passed the previous 1024 × 600 l
 
 | Component | Automated checks | Android build & lint | Physical head-unit validation |
 | --- | --- | --- | --- |
-| Launcher v0.14.0-dev (candidate) | 217 policy checks; 12 Python harness checks | Pending CI | Pending |
+| Launcher v0.14.0-dev (candidate) | 217 policy checks; 15 Python harness checks | Pending CI | Pending |
 | Launcher v0.13.1-dev | 194 policy checks; 12 Python harness checks; API 29/31 emulator CI passed | Release build/lint not independently verified | Pending |
 | Launcher v0.13.0-dev | 179 policy checks; Kotlin tests; API 29/31 UI passed | Passed | Pending |
 | Launcher v0.10.0-dev | 159 passed | Passed | Partial |

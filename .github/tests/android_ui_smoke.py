@@ -127,13 +127,15 @@ def click_dialog_action(resource_id, label, timeout=20):
     raise AssertionError(f"Expected dialog action: {label!r} ({resource_id})")
 
 
-def click_scroll(value, prefix=False, max_swipes=14):
-    for _ in range(max_swipes + 1):
+def expect_scroll(value, prefix=False, max_swipes=14):
+    """Find a real visible node, scrolling the content if needed; never skip an assertion."""
+    for attempt in range(max_swipes + 1):
         tree = dump()
         node = find(tree, value, prefix)
         if node is not None:
-            require(node.get("enabled") != "false", f"Disabled UI control: {value}")
-            return click_node(node)
+            return node
+        if attempt == max_swipes:
+            break
         scrolls = [n for n in nodes(tree) if n.get("scrollable") == "true" and bounds(n)]
         require(scrolls, f"No scroll container for {value}")
         # Prefer a vertical scroll panel rather than the dashboard's horizontal dock.
@@ -145,6 +147,12 @@ def click_scroll(value, prefix=False, max_swipes=14):
               str(x), str(t + int((b-t)*0.23)), "380")
         time.sleep(0.3)
     raise AssertionError(f"Could not scroll to {value!r}")
+
+
+def click_scroll(value, prefix=False, max_swipes=14):
+    node = expect_scroll(value, prefix, max_swipes)
+    require(node.get("enabled") != "false", f"Disabled UI control: {value}")
+    return click_node(node)
 
 
 def back():
@@ -328,8 +336,10 @@ def launcher_navigation():
     click("Home")
     click("Navigation")
     expect("Open navigation")
-    expect("Edit destinations")
     expect("Enable location")
+    click_scroll("Edit destinations")
+    expect("Saved destinations")
+    click_dialog_action("android:id/button2", "Cancel")
     click("Home")
     click("Media")
     click_scroll("Media source")
@@ -379,7 +389,7 @@ def launcher_navigation():
         expect("Navigation location: On")
         click_scroll("Location names: On")
         click_scroll("Location names: Off")
-        expect("Location names: On")
+        expect_scroll("Location names: On")
     finally:
         shell("pm", "revoke", LAUNCHER, "android.permission.ACCESS_COARSE_LOCATION")
 
