@@ -107,21 +107,27 @@ public class LauncherActivity extends Activity {
     private android.graphics.Bitmap lastMediaArt;
     private ProgressBar mediaProgress;
     private Button mediaPlay,mediaPrevious,mediaNext;
-    private boolean foreground,light,gpsListening,turkish;
+    private boolean foreground,light,gpsListening,networkListening,turkish;
+    private boolean gpsProviderEnabled,networkProviderEnabled;
+    private long lastLocationCheck;
     private long lastInteraction;
     private TripAccumulator trip;
     private long tripStarted;
-    private long navFixTime;
-    private int navBearing=-1;
-    private double navLat,navLon;
+    private LauncherPolicy.NavigationPosition navSatellite,navNetwork;
     private TextView navHeading,navPosition,navSource;
     private MediaController controller;
     private AppWidgetHost widgetHost;
     private int pendingWidget=-1;
     private final LocationListener gpsListener=new LocationListener(){
         @Override public void onLocationChanged(Location l){acceptLocation(l);}
-        @Override public void onProviderEnabled(String provider){}
-        @Override public void onProviderDisabled(String provider){live.clear(VehicleState.Source.GPS);navFixTime=0;refreshNavigation();}
+        @Override public void onProviderEnabled(String provider){gpsProviderEnabled=true;refreshNavigation();}
+        @Override public void onProviderDisabled(String provider){gpsProviderEnabled=false;live.clear(VehicleState.Source.GPS);navSatellite=null;refreshNavigation();}
+        @Override public void onStatusChanged(String provider,int status,Bundle extras){}
+    };
+    private final LocationListener networkListener=new LocationListener(){
+        @Override public void onLocationChanged(Location l){if(foreground&&networkListening)acceptNavPosition(l,false,false);}
+        @Override public void onProviderEnabled(String provider){networkProviderEnabled=true;refreshNavigation();}
+        @Override public void onProviderDisabled(String provider){networkProviderEnabled=false;navNetwork=null;refreshNavigation();}
         @Override public void onStatusChanged(String provider,int status,Bundle extras){}
     };
     private final Runnable tick=new Runnable(){public void run(){
@@ -129,6 +135,7 @@ public class LauncherActivity extends Activity {
         if(page==HOME&&prefs.getBoolean("idle_saver",false)&&SystemClock.elapsedRealtime()-lastInteraction>60000){page=SAVER;render();}
         else if(page!=SAVER&&light!=isLight()){render();}
         if(page==CONFIG&&(renderedModelBusy!=(modelImport||CortexModel.installing())||renderedModelReady!=CortexModel.ready(LauncherActivity.this)))render();
+        if(SystemClock.elapsedRealtime()-lastLocationCheck>=5000)startGps();
         oem.poll();refreshLive();handler.postDelayed(this,1000);
     }};
     private final List<AppEntry> apps=new ArrayList<>();
@@ -298,23 +305,26 @@ public class LauncherActivity extends Activity {
         cortexKeyCandidate=text("",12,MUTED,false);addFull(body,cortexKeyCandidate,-2);
         addFull(body,text(tr("Turkish voice model")+" · "+tr(modelImport?"Importing":CortexModel.ready(this)?"Installed":"Not installed"),12,MUTED,false),-2);
         modelProgress=text("",12,ACCENT,false);addFull(body,modelProgress,-2);updateModelProgress();
-        if(!CortexModel.ready(this)){
-            Button download=button("Download Turkish voice model",v->new AlertDialog.Builder(this)
-                .setTitle(tr("Download Turkish voice model")).setMessage(tr("Download from the official Vosk server using your internet connection."))
-                .setPositiveButton(tr("Download"),(d,w)->importCortexModel(null)).setNegativeButton(tr("Cancel"),null).show());
-            download.setEnabled(!modelImport&&!CortexModel.installing());addFull(body,download,-2);
-        }
-        Button model=button(CortexModel.ready(this)?"Remove voice model":"Import Turkish voice model",v->{
+        Button model=button(CortexModel.ready(this)?"Remove voice model":"Download Turkish voice model",v->{
             if(modelImport||CortexModel.installing()||cortex.busy()){toast("Microphone busy");return;}
             if(CortexModel.ready(this)){
                 new AlertDialog.Builder(this).setTitle(tr("Remove voice model")).setPositiveButton(tr("Remove"),(d,w)->{
                     if(!cortex.busy()&&CortexModel.remove(this)){wakeFailed=false;render();}
                 }).setNegativeButton(tr("Cancel"),null).show();
-            }else try{
-                Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
-                startActivityForResult(pick,CORTEX_MODEL);
-            }catch(RuntimeException e){toast("File picker unavailable");}
+            }else{
+                new AlertDialog.Builder(this).setTitle(tr("Download Turkish voice model"))
+                    .setMessage(tr("Download from the official Vosk server using your internet connection."))
+                    .setPositiveButton(tr("Download"),(d,w)->importCortexModel(null))
+                    .setNeutralButton(tr("Choose ZIP"),(d,w)->pickCortexModel())
+                    .setNegativeButton(tr("Cancel"),null).show();
+            }
         });model.setEnabled(!modelImport&&!CortexModel.installing());addFull(body,model,-2);
+    }
+    private void pickCortexModel(){
+        try{
+            Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
+            startActivityForResult(pick,CORTEX_MODEL);
+        }catch(RuntimeException e){toast("File picker unavailable");}
     }
     private void updateModelProgress(){
         if(modelProgress==null)return;
@@ -565,7 +575,7 @@ public class LauncherActivity extends Activity {
         info.addView(navHeading,new LinearLayout.LayoutParams(dp(54),dp(54)));
         LinearLayout labels=column(4);TextView title=text("Navigation status",15,TEXT,true);
         singleLine(title);labels.addView(title);
-        navPosition=text("GPS location unavailable",12,MUTED,false);singleLine(navPosition);labels.addView(navPosition);
+        navPosition=text("Waiting for location",12,MUTED,false);singleLine(navPosition);labels.addView(navPosition);
         navSource=text("Route data unavailable",11,MUTED,false);singleLine(navSource);labels.addView(navSource);
         info.addView(labels,new LinearLayout.LayoutParams(0,-2,1));zone.addView(info);
         zone.setOnClickListener(v->navigate(NAVIGATION));return zone;
@@ -574,22 +584,32 @@ public class LauncherActivity extends Activity {
     private void refreshNavigation(){
         if(navHeading==null)return;
         long now=SystemClock.elapsedRealtime();
-        boolean fresh=navGpsActive()&&gpsGranted()&&navFixTime>0&&now>=navFixTime&&now-navFixTime<=5000;
-        updateText(navHeading,fresh&&navBearing>=0?tr(LauncherPolicy.cardinal(navBearing)):"—");
-        updateDescription(navHeading,tr("GPS direction")+(fresh&&navBearing>=0?" "+navBearing+"°":" —"));
-        String position=!navGpsActive()?"GPS direction off":!gpsGranted()?"Enable GPS direction":"GPS location unavailable";
-        updateText(navPosition,fresh?String.format(Locale.ROOT,"%.3f°, %.3f°",navLat,navLon):tr(position));
+        LauncherPolicy.NavigationPosition fix=navGpsActive()&&navLocationGranted()?
+            LauncherPolicy.bestNavigationPosition(now,gpsGranted()?navSatellite:null,navNetwork):null;
+        int direction=fix==null?-1:fix.direction(now);
+        updateText(navHeading,direction>=0?tr(LauncherPolicy.cardinal(direction)):"—");
+        updateDescription(navHeading,tr("GPS direction")+(direction>=0?" "+direction+"°":" —"));
+        String status=!navGpsActive()?"Navigation location off":!navLocationGranted()?"Enable location":
+                !(gpsProviderEnabled||networkProviderEnabled)?"Location provider unavailable":"Waiting for location";
+        if(fix==null){updateText(navPosition,tr(status));updateDescription(navPosition,tr(status));}
+        else{
+            // Coarser coordinates for network estimates; no geocoder or network requests from the app.
+            boolean precise=fix.satellite&&fix.accuracy<=150;
+            String position=precise?String.format(Locale.ROOT,"GPS · %.3f°, %.3f°",fix.latitude,fix.longitude):"≈ "+tr("Network")+" · "+String.format(Locale.ROOT,"%.2f°, %.2f°",fix.latitude,fix.longitude);
+            updateText(navPosition,position);
+            updateDescription(navPosition,tr(precise?"GPS position":"Approximate network position")+" · "+position+" · ±"+Math.round(fix.accuracy)+" m");
+        }
         ProjectionState state=projection.state();
         boolean carplay=state.mode(now)==ProjectionState.Mode.CARPLAY_WIRED||state.mode(now)==ProjectionState.Mode.CARPLAY_WIRELESS;
         updateText(navSource,state.connection(now)==ProjectionState.Connection.CONNECTED?
             tr(carplay?"CarPlay connected · no route data":"Projection connected · no route data"):tr("Route data unavailable"));
     }
     private void toggleNavGps(){
-        if(!gpsGranted()){
+        if(!navLocationGranted()){
             requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},NAV_GPS_PERMISSION);
         }else{
             prefs.edit().putBoolean("navigation_gps",!prefs.getBoolean("navigation_gps",true)).apply();
-            navFixTime=0;render();
+            navSatellite=navNetwork=null;render();
         }
     }
     private LinearLayout renderHomeMedia(){
@@ -624,7 +644,7 @@ public class LauncherActivity extends Activity {
         AppEntry assigned=findFavorite(0);nav.addView(text(assigned==null?"Select navigation app":assigned.label,12,MUTED,false));
         nav.addView(button("Open navigation",v->openSlot(0)));
         nav.addView(renderHomeNavigation());
-        nav.addView(button(!gpsGranted()?"Enable GPS direction":tr("GPS direction")+": "+tr(prefs.getBoolean("navigation_gps",true)?"On":"Off"),v->toggleNavGps()));
+        nav.addView(button(!navLocationGranted()?"Enable location":tr("Navigation location")+": "+tr(prefs.getBoolean("navigation_gps",true)?"On":"Off"),v->toggleNavGps()));
         if(projection.installed())addProjection(nav);
         LinearLayout destinations=row();
         String[] destinationLabels={"Home destination","Work destination","Other destination"};
@@ -942,6 +962,7 @@ public class LauncherActivity extends Activity {
         else toast(connectionStatus());
     }
     private boolean gpsGranted(){return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED;}
+    private boolean navLocationGranted(){return gpsGranted()||checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED;}
     private void toggleGps(){
         if(prefs.getBoolean("gps",false)){prefs.edit().putBoolean("gps",false).apply();live.clear(VehicleState.Source.GPS);render();}
         else if(!gpsGranted()){requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},LOCATION_PERMISSION);}
@@ -951,36 +972,85 @@ public class LauncherActivity extends Activity {
         super.onRequestPermissionsResult(code,permissions,grants);
         if(code==CORTEX_PERMISSION){cortexPermissionPending=false;cortexArmed=page==ASSISTANT&&microphoneGranted();
             if(ready){render();reconcileCortex();}return;}
-        if(code==NAV_GPS_PERMISSION){if(gpsGranted())prefs.edit().putBoolean("navigation_gps",true).apply();}
+        if(code==NAV_GPS_PERMISSION){if(navLocationGranted())prefs.edit().putBoolean("navigation_gps",true).apply();}
         if(code==LOCATION_PERMISSION){if(gpsGranted()){prefs.edit().putBoolean("gps",true).apply();startGps();}else toast("Precise location not granted; GPS speed unavailable");}
         if(ready)render();
     }
     @SuppressLint("MissingPermission")
     private void startGps(){
-        if(!navGpsActive())navFixTime=0;
-        if(!foreground||!gpsGranted()||(!prefs.getBoolean("gps",false)&&trip==null&&!navGpsActive())){stopGps();return;}
-        if(gpsListening)return;
-        try{LocationManager lm=(LocationManager)getSystemService(LOCATION_SERVICE);
-            if(lm!=null&&lm.isProviderEnabled(LocationManager.GPS_PROVIDER)){lm.requestLocationUpdates(LocationManager.GPS_PROVIDER,1000,0,gpsListener);gpsListening=true;}
-        }catch(RuntimeException e){toast("GPS unavailable");}
+        lastLocationCheck=SystemClock.elapsedRealtime();
+        if(!foreground){stopGps();return;}
+        boolean nav=navGpsActive()&&navLocationGranted();
+        boolean wantGps=gpsGranted()&&(prefs.getBoolean("gps",false)||trip!=null||nav);
+        if(!nav){navSatellite=navNetwork=null;}
+        if(!gpsGranted())navSatellite=null;
+        LocationManager lm=(LocationManager)getSystemService(LOCATION_SERVICE);
+        if(lm==null){stopGps();return;}
+        if(!wantGps&&gpsListening){
+            try{lm.removeUpdates(gpsListener);}catch(RuntimeException ignored){}
+            gpsListening=false;live.clear(VehicleState.Source.GPS);
+        }
+        if(!nav&&networkListening){
+            try{lm.removeUpdates(networkListener);}catch(RuntimeException ignored){}
+            networkListening=false;
+        }
+        gpsProviderEnabled=wantGps&&providerEnabled(lm,LocationManager.GPS_PROVIDER);
+        networkProviderEnabled=nav&&providerEnabled(lm,LocationManager.NETWORK_PROVIDER);
+        if(!gpsProviderEnabled)navSatellite=null;
+        if(!networkProviderEnabled)navNetwork=null;
+        if(gpsProviderEnabled&&!gpsListening)try{
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER,1000,0,gpsListener);
+            gpsListening=true;
+        }catch(RuntimeException ignored){gpsProviderEnabled=false;}
+        if(networkProviderEnabled&&!networkListening)try{
+            lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER,15000,0,networkListener);
+            networkListening=true;
+        }catch(RuntimeException ignored){networkProviderEnabled=false;}
+        // Reuse permitted cached fixes when returning to Home, never for live speed or trip.
+        if(nav&&gpsProviderEnabled&&navSatellite==null)try{
+            acceptNavPosition(lm.getLastKnownLocation(LocationManager.GPS_PROVIDER),true,true);
+        }catch(RuntimeException ignored){}
+        if(nav&&networkProviderEnabled&&navNetwork==null)try{
+            acceptNavPosition(lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER),false,true);
+        }catch(RuntimeException ignored){}
+    }
+    private boolean providerEnabled(LocationManager lm,String provider){
+        try{return lm.isProviderEnabled(provider);}catch(RuntimeException ignored){return false;}
     }
     private void stopGps(){
-        navFixTime=0;if(!gpsListening)return;gpsListening=false;
-        try{LocationManager lm=(LocationManager)getSystemService(LOCATION_SERVICE);if(lm!=null)lm.removeUpdates(gpsListener);}catch(RuntimeException ignored){}
+        navSatellite=navNetwork=null;gpsProviderEnabled=networkProviderEnabled=false;
+        if(!gpsListening&&!networkListening)return;
+        LocationManager lm=(LocationManager)getSystemService(LOCATION_SERVICE);
+        if(lm!=null&&gpsListening)try{lm.removeUpdates(gpsListener);}catch(RuntimeException ignored){}
+        if(lm!=null&&networkListening)try{lm.removeUpdates(networkListener);}catch(RuntimeException ignored){}
+        gpsListening=networkListening=false;
+    }
+    private boolean validGpsSpeed(Location location){
+        return location.hasSpeed()&&!Float.isNaN(location.getSpeed())&&!Float.isInfinite(location.getSpeed())&&location.getSpeed()>=0
+                &&(Build.VERSION.SDK_INT<26||!location.hasSpeedAccuracy()||location.getSpeedAccuracyMetersPerSecond()<=3);
+    }
+    private void acceptNavPosition(Location location,boolean satellite,boolean cached){
+        if(!foreground||!navGpsActive()||!navLocationGranted()||location==null||!location.hasAccuracy()
+                ||(satellite&&!gpsGranted()))return;
+        long now=SystemClock.elapsedRealtime(),t=location.getElapsedRealtimeNanos()/1000000;
+        int bearing=-1;
+        if(satellite&&!cached&&LauncherPolicy.navigationFix(now,t,location.getAccuracy(),location.isFromMockProvider())&&validGpsSpeed(location)){
+            float accuracy=Build.VERSION.SDK_INT>=26&&location.hasBearingAccuracy()?location.getBearingAccuracyDegrees():Float.NaN;
+            bearing=LauncherPolicy.navigationBearing(location.hasBearing()?location.getBearing():Float.NaN,location.getSpeed(),accuracy);
+        }
+        LauncherPolicy.NavigationPosition fix=LauncherPolicy.navigationPosition(now,t,location.getLatitude(),location.getLongitude(),
+            location.getAccuracy(),satellite,location.isFromMockProvider(),bearing);
+        if(fix==null)return;
+        if(satellite){if(navSatellite==null||fix.time>=navSatellite.time)navSatellite=fix;}
+        else if(navNetwork==null||fix.time>=navNetwork.time)navNetwork=fix;
+        refreshNavigation();
     }
     private void acceptLocation(Location location){
+        if(!foreground||!gpsListening||!gpsGranted()||location==null)return;
+        acceptNavPosition(location,true,false);
         long now=SystemClock.elapsedRealtime(),t=location.getElapsedRealtimeNanos()/1000000;
-        if(!foreground||!gpsListening||!location.hasAccuracy()||
-                !LauncherPolicy.navigationFix(now,t,location.getAccuracy(),location.isFromMockProvider()))return;
-        boolean validSpeed=location.hasSpeed()&&!Float.isNaN(location.getSpeed())&&!Float.isInfinite(location.getSpeed())&&location.getSpeed()>=0
-                &&(Build.VERSION.SDK_INT<26||!location.hasSpeedAccuracy()||location.getSpeedAccuracyMetersPerSecond()<=3);
-        if(navGpsActive()&&!Double.isNaN(location.getLatitude())&&!Double.isInfinite(location.getLatitude())&&!Double.isNaN(location.getLongitude())&&!Double.isInfinite(location.getLongitude())&&t>=navFixTime){
-            navFixTime=t;navLat=location.getLatitude();navLon=location.getLongitude();
-            float accuracy=Build.VERSION.SDK_INT>=26&&location.hasBearingAccuracy()?location.getBearingAccuracyDegrees():Float.NaN;
-            navBearing=LauncherPolicy.navigationBearing(location.hasBearing()?location.getBearing():Float.NaN,validSpeed?location.getSpeed():Float.NaN,accuracy);
-            refreshNavigation();
-        }
-        if(!validSpeed)return;
+        if(!location.hasAccuracy()||!LauncherPolicy.navigationFix(now,t,location.getAccuracy(),location.isFromMockProvider())
+                ||!validGpsSpeed(location))return;
         if(prefs.getBoolean("gps",false))live.put(VehicleState.Signal.SPEED,location.getSpeed()*3.6,VehicleState.Source.GPS,t);
         if(trip!=null)trip.add(location.getLatitude(),location.getLongitude(),location.getAccuracy(),location.getSpeed(),t);
     }

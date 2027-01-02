@@ -17,6 +17,24 @@ public final class LauncherPolicyTest {
         check(LauncherPolicy.navigationBearing(90,2,40)==-1,"uncertain direction");
         check(LauncherPolicy.navigationBearing(90,2,Float.NaN)==90,"legacy bearing");
         check(LauncherPolicy.cardinal(90).equals("E")&&LauncherPolicy.cardinal(359).equals("N"),"cardinal sectors");
+        LauncherPolicy.NavigationPosition satellite=LauncherPolicy.navigationPosition(100000,99000,41,29,20,true,false,90);
+        LauncherPolicy.NavigationPosition network=LauncherPolicy.navigationPosition(100000,99500,41.1,29.1,1500,false,false,90);
+        check(satellite!=null&&satellite.direction(100000)==90,"fresh precise satellite bearing");
+        check(satellite.direction(106000)==-1&&satellite.fresh(106000),"position survives direction expiration");
+        check(network!=null&&network.direction(100000)==-1,"network never supplies bearing");
+        check(LauncherPolicy.bestNavigationPosition(100000,satellite,network)==satellite,"prefer recent satellite");
+        check(LauncherPolicy.bestNavigationPosition(131000,satellite,network)==network,"network fallback after satellite expires");
+        check(LauncherPolicy.bestNavigationPosition(220000,satellite,network)==null,"expire both positions");
+        check(LauncherPolicy.navigationPosition(100000,99000,41,29,100,true,false,90).direction(100000)==-1,"imprecise satellite position without bearing");
+        check(LauncherPolicy.navigationPosition(100000,99000,41,29,151,true,false,90)==null,"very inaccurate satellite rejected");
+        check(LauncherPolicy.navigationPosition(100000,99000,41,29,5001,false,false,90)==null,"very inaccurate network rejected");
+        check(LauncherPolicy.navigationPosition(100000,99000,41,29,20,false,true,90)==null,"mock network rejected");
+        check(LauncherPolicy.navigationPosition(100000,100001,41,29,20,false,false,90)==null,"future network rejected");
+        check(LauncherPolicy.navigationPosition(100000,99000,91,29,20,true,false,90)==null,"invalid latitude rejected");
+        check(LauncherPolicy.navigationPosition(100000,99000,41,Double.NaN,20,false,false,90)==null,"invalid longitude rejected");
+        check(LauncherPolicy.navigationPosition(100000,99000,41,29,Float.NaN,true,false,90)==null,"invalid accuracy rejected");
+        check(LauncherStrings.get("Enable location",true).equals("Konumu etkinleştir"),"localized location permission");
+
         check(LauncherStrings.get("GPS direction",true).equals("GPS yönü"),"localized GPS direction");
         VehicleState studio=new VehicleState();
         check(LauncherPolicy.studioSignals(studio,0).isEmpty(),"no fabricated signals");

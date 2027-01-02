@@ -329,7 +329,7 @@ def launcher_navigation():
     click("Navigation")
     expect("Open navigation")
     expect("Edit destinations")
-    expect("Enable GPS direction")
+    expect("Enable location")
     click("Home")
     click("Media")
     click_scroll("Media source")
@@ -367,6 +367,18 @@ def launcher_navigation():
     if find(dump(), "Applications") is not None:
         click("Home")
     expect("Vehicle status")
+    # Approximate location permission must enable the navigation control without
+    # requiring a precise GPS fix. Do not inject or accept mock vehicle readings.
+    shell("pm", "grant", LAUNCHER, "android.permission.ACCESS_COARSE_LOCATION")
+    try:
+        click("Navigation")
+        expect("Navigation location: On")
+        click_scroll("Navigation location: On")
+        expect("Navigation location off")
+        click_scroll("Navigation location: Off")
+        expect("Navigation location: On")
+    finally:
+        shell("pm", "revoke", LAUNCHER, "android.permission.ACCESS_COARSE_LOCATION")
 
 
 def launcher_scenario():
@@ -416,8 +428,10 @@ def launcher_preferences():
     click_scroll("Voice steering key: Off")
     click_scroll("Download Turkish voice model")
     expect("Download from the official Vosk server using your internet connection.")
+    require(find_dialog_action(dump(), "android:id/button3", "Choose ZIP") is not None, "Manual ZIP fallback missing")
     click_dialog_action("android:id/button2", "Cancel")
-    expect("Import Turkish voice model")
+    expect("Download Turkish voice model")
+    require(find(dump(), "Import Turkish voice model") is None, "Duplicate model action visible")
     click("Home")
     expect("Vehicle status")
     expect("Hey Cortex setup")

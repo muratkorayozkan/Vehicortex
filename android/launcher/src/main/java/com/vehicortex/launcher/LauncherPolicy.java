@@ -105,6 +105,36 @@ final class LauncherPolicy {
     static boolean navigationFix(long now,long timestamp,float accuracy,boolean mock) {
         return !mock&&timestamp>0&&timestamp<=now&&now-timestamp<=5000&&finite(accuracy)&&accuracy>=0&&accuracy<=35;
     }
+    /** Position display tolerates weaker fixes than speed/trip or motion direction. */
+    static final class NavigationPosition {
+        final long time;
+        final double latitude,longitude;
+        final float accuracy;
+        final boolean satellite;
+        final int bearing;
+        NavigationPosition(long time,double latitude,double longitude,float accuracy,boolean satellite,int bearing){
+            this.time=time;this.latitude=latitude;this.longitude=longitude;
+            this.accuracy=accuracy;this.satellite=satellite;this.bearing=satellite&&bearing>=0&&bearing<360?bearing:-1;
+        }
+        boolean fresh(long now){
+            return time>0&&time<=now&&now-time<=(satellite?30000:120000);
+        }
+        int direction(long now){
+            return satellite&&fresh(now)&&now-time<=5000&&accuracy<=35?bearing:-1;
+        }
+    }
+    static NavigationPosition navigationPosition(long now,long time,double lat,double lon,float accuracy,
+            boolean satellite,boolean mock,int bearing){
+        if(mock||time<=0||time>now||!finite(accuracy)||accuracy<0||accuracy>(satellite?150:5000)
+                ||Double.isNaN(lat)||Double.isInfinite(lat)||lat < -90||lat>90
+                ||Double.isNaN(lon)||Double.isInfinite(lon)||lon < -180||lon>180)return null;
+        NavigationPosition position=new NavigationPosition(time,lat,lon,accuracy,satellite,bearing);
+        return position.fresh(now)?position:null;
+    }
+    static NavigationPosition bestNavigationPosition(long now,NavigationPosition satellite,NavigationPosition network){
+        if(satellite!=null&&satellite.fresh(now))return satellite;
+        return network!=null&&network.fresh(now)?network:null;
+    }
     static int navigationBearing(float bearing,float speed,float bearingAccuracy) {
         if(!finite(bearing)||bearing<0||bearing>=360||!finite(speed)||speed<1.5f
                 ||(!Float.isNaN(bearingAccuracy)&&(!finite(bearingAccuracy)||bearingAccuracy<0||bearingAccuracy>35)))return -1;

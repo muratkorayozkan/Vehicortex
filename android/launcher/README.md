@@ -1,6 +1,6 @@
 # Vehicortex Launcher
 
-Independent Android APK, package `com.vehicortex.launcher`, [development version 0.13.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.13.0-dev-53318940247-1). Inspector remains a separate app.
+Independent Android APK, package `com.vehicortex.launcher`, source version 0.13.1-dev; [previous verified release 0.13.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.13.0-dev-53318940247-1). Inspector remains a separate app.
 
 ## Dashboard
 - Minimal Cockpit pairs the vehicle and Trip A/B with navigation access and MediaSession playback. The navigation card uses the foreground GPS fix and projection connection status; no embedded route. ZLink connection events require parked verification.
@@ -40,8 +40,10 @@ gradle :assistant:testDebugUnitTest :launcher:assembleDebug :launcher:lintDebug
 ```
 Independent Actions workflow publishes Launcher prereleases and SHA-256; Inspector is not republished on launcher-only changes. See [architecture](../../docs/architecture.md) and [validation](../../docs/validation.md).
 
-## Cortex and navigation (0.13.0-dev)
+## Cortex and navigation (0.13.1-dev)
 
 The Assistant dock opens a focused listening panel with actual microphone level, explicit permission and pinned microphone/cancel controls. The normal dock is hidden until exiting Cortex, so controls remain reachable at short landscape heights. Optional local wake-word activation defaults on and depends on an installed Turkish speech model and granted microphone permission. Wake is limited to visible Home and paused during reported projection/calls/reversing. No voice commands or AI dialogue in this development step. See the [Cortex module guide](../assistant/README.md).
 
-The official Turkish model can be downloaded explicitly or imported from a ZIP. With the model installed, the 15-second panel displays bounded local speech transcription without executing commands. The dedicated Android voice key defaults on; saved choices are preserved. The GPS navigation card uses a single foreground GPS listener, only shows a fresh motion-derived direction, and displays rounded coordinates in memory; no geocoder, map tiles, ETA or route service. See [development notes](../../docs/releases/launcher/0.13.0-dev.md).
+The single model action downloads the official Turkish model explicitly; Choose ZIP in the same dialog preserves manual import. With the model installed, the 15-second panel displays bounded local speech transcription without executing commands. The dedicated Android voice key defaults on; saved choices are preserved. Version 0.13.1-dev adds permission-aware satellite/network position fallback and bounded last-known fixes (foreground only). Network estimates are marked approximate and never feed speed, heading or journeys. Direction still requires fresh motion-derived GPS; no geocoder, map tiles, ETA or route service. See [development notes](../../docs/releases/launcher/0.13.1-dev.md).
+
+[0.13.1-dev notes](../../docs/releases/launcher/0.13.1-dev.md) · Android CI is required for APK publication; physical verification remains pending.
