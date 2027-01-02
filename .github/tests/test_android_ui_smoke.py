@@ -12,6 +12,17 @@ from unittest.mock import patch
 import android_ui_smoke as smoke
 
 
+class DialogActionTests(unittest.TestCase):
+    def test_native_dialog_label_is_case_insensitive(self):
+        for label in ("Cancel", "CANCEL"):
+            root = ET.fromstring(f'<hierarchy><node text="{label}" resource-id="android:id/button2" bounds="[10,10][70,40]"/></hierarchy>')
+            self.assertIsNotNone(smoke.find_dialog_action(root, "android:id/button2", "Cancel"))
+
+    def test_wrong_role_or_hidden_action_is_rejected(self):
+        root = ET.fromstring('<hierarchy><node text="CANCEL" resource-id="android:id/button1" bounds="[10,10][70,40]"/><node text="Cancel" resource-id="android:id/button2" bounds="[0,0][0,0]"/></hierarchy>')
+        self.assertIsNone(smoke.find_dialog_action(root, "android:id/button2", "Cancel"))
+
+
 class FrameworkHealthTests(unittest.TestCase):
     def test_healthy(self):
         with patch.object(smoke, "adb", return_value=""), patch.object(

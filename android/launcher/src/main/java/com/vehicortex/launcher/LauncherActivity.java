@@ -239,15 +239,17 @@ public class LauncherActivity extends Activity {
     private void renderCortex(LinearLayout body){
         LinearLayout panel=column(6);panel.setGravity(Gravity.CENTER);panel.setBackground(shape(PANEL,16));
         cortexWave=new CortexWave(this,ACCENT);
-        panel.addView(cortexWave,new LinearLayout.LayoutParams(-1,dp(split()?82:112)));
+        panel.addView(cortexWave,new LinearLayout.LayoutParams(-1,dp(split()?58:112)));
         cortexTitle=text("",24,TEXT,true);cortexTitle.setGravity(Gravity.CENTER);panel.addView(cortexTitle);
         cortexHint=text("",12,MUTED,false);cortexHint.setGravity(Gravity.CENTER);panel.addView(cortexHint);
         cortexTranscriptView=text("",16,TEXT,false);cortexTranscriptView.setGravity(Gravity.CENTER);
-        cortexTranscriptView.setMaxLines(3);cortexTranscriptView.setEllipsize(android.text.TextUtils.TruncateAt.END);panel.addView(cortexTranscriptView);
+        cortexTranscriptView.setMaxLines(3);cortexTranscriptView.setEllipsize(android.text.TextUtils.TruncateAt.END);cortexTranscriptView.setVisibility(View.GONE);panel.addView(cortexTranscriptView);
         LinearLayout controls=row();
         cortexStart=button("Start listening",v->startCortexPanel());addWeighted(controls,cortexStart,-2);
         addWeighted(controls,button("Cancel",v->navigate(HOME)),-2);
-        panel.addView(controls,new LinearLayout.LayoutParams(-1,-2));
+        // Keep the listening controls outside the scroll viewport. They must stay
+        // reachable on short landscape displays even when the transcript grows.
+        root.addView(controls,new LinearLayout.LayoutParams(-1,-2));
         body.addView(panel,new LinearLayout.LayoutParams(-1,-2));
         body.setGravity(Gravity.CENTER);
         updateCortexPanel();
@@ -263,7 +265,10 @@ public class LauncherActivity extends Activity {
         else if(cortexState==CortexAudio.State.ERROR){title="Microphone unavailable";hint="Try again when the microphone is free";}
         else if(cortexState==CortexAudio.State.FINISHED){title="Listening ended";}
         updateText(cortexTitle,tr(title));updateText(cortexHint,tr(hint));
-        if(cortexTranscriptView!=null)updateText(cortexTranscriptView,cortexTranscript);
+        if(cortexTranscriptView!=null){
+            updateText(cortexTranscriptView,cortexTranscript);
+            cortexTranscriptView.setVisibility(cortexTranscript.isEmpty()?View.GONE:View.VISIBLE);
+        }
         cortexStart.setEnabled(available);updateText(cortexStart,tr(microphoneGranted()?"Start listening":"Enable microphone"));
         if(!cortexArmed&&cortexWave!=null)cortexWave.setLevel(0);
     }
@@ -444,7 +449,7 @@ public class LauncherActivity extends Activity {
         else if(page==OEM_TRIPS)renderOemTrips(body);
         else if(page==ASSISTANT)renderCortex(body);
         else addFull(body,text(" ",18,TEXT,false),-2);
-        if(page==HOME||page==ASSISTANT){
+        if(page==HOME){
             root.addView(hairline(),new LinearLayout.LayoutParams(-1,1));
             LinearLayout dock=new LinearLayout(this);
             addWeighted(dock,dockButton("Apps","apps",v->navigate(DRAWER)),-2);

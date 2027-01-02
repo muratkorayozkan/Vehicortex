@@ -106,6 +106,27 @@ def click(value, prefix=False):
     return click_node(node)
 
 
+def find_dialog_action(tree, resource_id, label):
+    """Match a native dialog action by role and label, ignoring theme capitalization."""
+    for node in nodes(tree):
+        if (node.get("resource-id") == resource_id
+                and node.get("text", "").casefold() == label.casefold()
+                and bounds(node)):
+            return node
+    return None
+
+
+def click_dialog_action(resource_id, label, timeout=20):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        node = find_dialog_action(dump(), resource_id, label)
+        if node is not None:
+            require(node.get("enabled") != "false", f"Disabled dialog action: {label}")
+            return click_node(node)
+        time.sleep(0.3)
+    raise AssertionError(f"Expected dialog action: {label!r} ({resource_id})")
+
+
 def click_scroll(value, prefix=False, max_swipes=14):
     for _ in range(max_swipes + 1):
         tree = dump()
@@ -320,8 +341,11 @@ def launcher_navigation():
     expect("Cortex")
     expect("Ready to listen")
     expect("Microphone permission required · Hey Cortex follows settings")
-    expect("Enable microphone")
-    click("Cancel")
+    microphone = expect("Enable microphone")
+    cancel = expect("Cancel")
+    require(microphone.get("enabled") != "false" and cancel.get("enabled") != "false",
+            "Cortex controls must be visible and enabled without scrolling")
+    click_node(cancel)
     expect("Vehicle status")
     click("Assistant")
     expect("Ready to listen")
@@ -392,7 +416,8 @@ def launcher_preferences():
     click_scroll("Voice steering key: Off")
     click_scroll("Download Turkish voice model")
     expect("Download from the official Vosk server using your internet connection.")
-    click("Cancel")
+    click_dialog_action("android:id/button2", "Cancel")
+    expect("Import Turkish voice model")
     click("Home")
     expect("Vehicle status")
     expect("Hey Cortex setup")
