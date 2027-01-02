@@ -7,6 +7,17 @@ public final class LauncherPolicyTest {
     private static int count;
     private static void check(boolean valid,String message){if(!valid)throw new AssertionError(message);count++;}
     public static void main(String[] args){
+        check(LauncherPolicy.navigationFix(10000,9000,10,false),"fresh GPS fix");
+        check(!LauncherPolicy.navigationFix(10000,4000,10,false),"stale GPS fix");
+        check(!LauncherPolicy.navigationFix(10000,11000,10,false),"future GPS fix");
+        check(!LauncherPolicy.navigationFix(10000,9000,36,false),"imprecise GPS fix");
+        check(!LauncherPolicy.navigationFix(10000,9000,10,true),"mock GPS fix rejected");
+        check(LauncherPolicy.navigationBearing(359.9f,2,10)==0,"bearing wraps");
+        check(LauncherPolicy.navigationBearing(90,0,10)==-1,"no stationary direction");
+        check(LauncherPolicy.navigationBearing(90,2,40)==-1,"uncertain direction");
+        check(LauncherPolicy.navigationBearing(90,2,Float.NaN)==90,"legacy bearing");
+        check(LauncherPolicy.cardinal(90).equals("E")&&LauncherPolicy.cardinal(359).equals("N"),"cardinal sectors");
+        check(LauncherStrings.get("GPS direction",true).equals("GPS yönü"),"localized GPS direction");
         VehicleState studio=new VehicleState();
         check(LauncherPolicy.studioSignals(studio,0).isEmpty(),"no fabricated signals");
         studio.put(Signal.OPENINGS,1,VehicleState.Source.OEM,100);

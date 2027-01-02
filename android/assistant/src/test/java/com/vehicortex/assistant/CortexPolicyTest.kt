@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CortexPolicyTest {
+    @Test fun transcriptBounded() {
+        assertEquals("merhaba dünya", CortexPolicy.transcript(" merhaba ", " dünya "))
+        assertEquals("merhaba", CortexPolicy.transcript("merhaba", ""))
+        assertEquals("", CortexPolicy.transcript("", " "))
+        assertEquals(360, CortexPolicy.transcript("x".repeat(400), "y").length)
+    }
     @Test fun exactWakeWords() {
         for (phrase in listOf("Hey Cortex", "HEY KORTEKS!", " hey   korteks ")) assertTrue(phrase, CortexPolicy.wakePhrase(phrase))
         for (phrase in listOf(null,"","hey","cortex","hey cortex aç","TV hey cortex","hey korteksler","hey cort ex")) assertFalse(phrase.orEmpty(), CortexPolicy.wakePhrase(phrase))

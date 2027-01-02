@@ -11,6 +11,9 @@ object CortexPolicy {
         return words == "hey cortex" || words == "hey korteks"
     }
 
+    @JvmStatic fun transcript(stable: String, partial: String): String =
+        listOf(stable,partial).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ").take(360)
+
     /** A model archive must stay under the expected root and app-private staging directory. */
     @JvmStatic fun modelEntry(name: String, root: String): String? {
         val parts = name.trimEnd('/').split('/')

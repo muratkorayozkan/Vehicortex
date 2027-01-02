@@ -129,7 +129,8 @@ The Launcher owns the user interface and permissions. New Kotlin Android code re
 | Target Launcher version | Work | Acceptance |
 | --- | --- | --- |
 | 0.12.0-dev | Kotlin module, Cortex voice panel, real microphone meter, local Hey Cortex activation and Android voice-key activation | API 29/31 build, Kotlin tests, UI smoke, permission/cancel/focus/reverse/call tests, official Turkish Vosk model import and parked microphone/steering test |
-| 0.13.0-dev | Turkish STT/TTS and bounded local command routing; coroutine/StateFlow evaluation | Source-aware vehicle queries, media/app controls, no vehicle actuation, clear offline/error status |
+| 0.13.0-dev | Turkish STT preview, user-triggered model download, voice-key default, vehicle color, lightweight GPS navigation card | Host checks, Android CI, model download/import, transcription and foreground GPS lifecycle validation |
+| Next assistant increment | TTS and bounded local command routing; coroutine/StateFlow evaluation | Source-aware vehicle queries, media/app controls, no vehicle actuation, clear offline/error status |
 | 0.14.0-dev | Optional cloud voice dialogue and explicit tool calls | No embedded API secrets; consent, secure token service, stop/cancel and usage controls |
 | 0.15.0-dev | Dedicated offline wake-word/voice DSP evaluation, extended vehicle context, native performance measurement | Measured CPU/RAM/latency and false accepts/rejects on K2401; microphone coexistence with ZLink |
 | 0.16.0-dev | Maintenance context and optional proactive announcements | Local-data consent and verified telemetry; no fabricated diagnostics or distracting interactions |
@@ -140,3 +141,9 @@ The Launcher owns the user interface and permissions. New Kotlin Android code re
 - Hey Cortex defaults to enabled, but starts only after microphone permission, a valid local model and foreground Home focus. It pauses during known reverse/call events, loss of focus and reported CarPlay/Android Auto connection. Manual listening is a 15-second microphone test; it does not execute commands.
 - Dedicated Android Assist/Voice Assist key mapping is optional. Inspect raw OEM key type/code/long-click candidate in Settings; no unverified OEM broadcast is allowed to activate the microphone. Existing volume/media handling remains unchanged.
 - Physical activation, Turkish recognition quality, native ABI compatibility, memory/CPU, ZLink audio coexistence, OEM camera priority and actual Hiworld key delivery remain open. See [Cortex guide](../android/assistant/README.md).
+
+### 0.13.0-dev implementation
+
+- Implemented photo body-panel tinting in the original studio geometry, default-on Android voice key (saved opt-out preserved), explicit official HTTPS Vosk download and bounded offline panel transcript.
+- Added lightweight GPS position and motion-derived cardinal direction with stale/uncertain/mock fixes rejected; reported projection connection is separate from route guidance. No map SDK, map tiles, geocoding or location persistence.
+- Android build/lint, Kotlin tests, landscape screenshot inspection, download/native recognition, GPS and real ZLink/Hiworld coexistence remain verification gates. TTS and command routing are deferred to the next increment.

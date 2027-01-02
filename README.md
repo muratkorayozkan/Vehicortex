@@ -117,7 +117,8 @@ Arrows show code dependencies and feature relationships, not runtime communicati
 
 ## Latest development source
 
-- Launcher **v0.12.0-dev (unreleased)**: Cortex listening panel, Kotlin module, Vosk-based foreground wake activation enabled by default with model and microphone prerequisites, optional dedicated voice key and OEM key observation. [Development notes](docs/releases/launcher/0.12.0-dev.md) · [Cortex guide](android/assistant/README.md). Android builds, new Kotlin tests and hardware activation pending.
+- Launcher **v0.13.0-dev**: live studio body-color selection, default-enabled dedicated Android voice key, user-initiated official Turkish Vosk download and offline transcript, lightweight foreground GPS direction/position and separate projection connection status. [Development notes](docs/releases/launcher/0.13.0-dev.md). Android CI is required before APK publication; physical verification remains pending.
+- Launcher **v0.12.0-dev**: Cortex listening panel, Kotlin module, Vosk-based foreground wake activation enabled by default with model and microphone prerequisites, optional dedicated voice key and OEM key observation. [Development notes](docs/releases/launcher/0.12.0-dev.md) · [Cortex guide](android/assistant/README.md). Hardware activation remains pending.
 
 - Launcher **v0.11.0-dev**: Minimal Cockpit, persistent silver Egea graphic with vehicle-event overlays, compact instrumentation, navigation and media panels, and experimental ZLink projection diagnostics. [Release notes](docs/releases/launcher/0.11.0-dev.md) · [API 29/31 emulator CI passed](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53287815802); physical validation and APK publication not independently verified.
 

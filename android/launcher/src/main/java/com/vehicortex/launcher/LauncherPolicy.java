@@ -101,4 +101,17 @@ final class LauncherPolicy {
             default:return "Unavailable";
         }
     }
+    private static boolean finite(float n){return !Float.isNaN(n)&&!Float.isInfinite(n);}
+    static boolean navigationFix(long now,long timestamp,float accuracy,boolean mock) {
+        return !mock&&timestamp>0&&timestamp<=now&&now-timestamp<=5000&&finite(accuracy)&&accuracy>=0&&accuracy<=35;
+    }
+    static int navigationBearing(float bearing,float speed,float bearingAccuracy) {
+        if(!finite(bearing)||bearing<0||bearing>=360||!finite(speed)||speed<1.5f
+                ||(!Float.isNaN(bearingAccuracy)&&(!finite(bearingAccuracy)||bearingAccuracy<0||bearingAccuracy>35)))return -1;
+        return Math.round(bearing)%360;
+    }
+    static String cardinal(int degrees) {
+        if(degrees<0||degrees>=360)return "—";
+        return new String[]{"N","NE","E","SE","S","SW","W","NW"}[((degrees+22)/45)%8];
+    }
 }
