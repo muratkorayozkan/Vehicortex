@@ -1,6 +1,8 @@
 package com.vehicortex.launcher;
 
 import com.vehicortex.vehicle.VehicleState;
+import com.vehicortex.vehicle.ProjectionState;
+import com.vehicortex.projection.ZlinkObserver;
 import com.vehicortex.vehicle.OemDiscovery;
 import com.vehicortex.vehicle.VehicleReplay;
 
@@ -67,7 +69,9 @@ public class LauncherActivity extends Activity {
     private static final VehicleState.Signal[] DEFAULT_METRICS={VehicleState.Signal.FUEL,VehicleState.Signal.COOLANT,VehicleState.Signal.VOLTAGE,VehicleState.Signal.RANGE};
     private final VehicleState live=new VehicleState(), demo=VehicleState.demo();
     private NwdTelemetry oem;
-    private TextView oemStatus, oemDoorStatus, outsideValue, outsideOrigin;
+    private ZlinkObserver projection;
+    private TextView projectionStatus, homeProjection, homeSpeed, homeRpm, homeSpeedSource, homeRpmSource;
+    private TextView oemStatus, oemDoorStatus, outsideValue;
     private final EnumMap<VehicleState.Signal,TextView> readings=new EnumMap<>(VehicleState.Signal.class);
     private final EnumMap<VehicleState.Signal,TextView> provenance=new EnumMap<>(VehicleState.Signal.class);
     private boolean scenarioPlaying;
@@ -83,6 +87,7 @@ public class LauncherActivity extends Activity {
     }};
     private final List<CockpitGraphic> graphics=new ArrayList<>();
     private final Handler handler=new Handler(Looper.getMainLooper());
+    private StudioView studio;
     private TextView statusLine,liveCoverage,mediaTitle,mediaSubtitle,tripSummary,nowPlayingVolume;
     private ImageView albumArt;
     private android.graphics.Bitmap lastMediaArt;
@@ -129,6 +134,8 @@ public class LauncherActivity extends Activity {
         if(state!=null){page=state.getInt("page",HOME);query=state.getString("query","");}
         if(page<HOME||page>OEM_TRIPS||page==PREVIEW||page==SAVER||page==SCENARIO)page=HOME;
         oem=new NwdTelemetry(this,live);
+        projection=new ZlinkObserver(this);
+        if(prefs.getBoolean("projection_read",true))projection.start();
         widgetHost=new AppWidgetHost(this,401);
         if(state!=null)pendingWidget=state.getInt("pendingWidget",-1);
         live.setChangeListener(()->{if(foreground)refreshVehicleReadings();});
@@ -138,7 +145,7 @@ public class LauncherActivity extends Activity {
         super.onResume();
         if(ready){foreground=true;lastInteraction=SystemClock.elapsedRealtime();
             try{widgetHost.startListening();}catch(RuntimeException ignored){}
-            oem.resume(prefs.getBoolean("oem_read",true));reloadApps();render();startGps();handler.removeCallbacks(tick);handler.post(tick);}
+            oem.resume(prefs.getBoolean("oem_read",true));if(prefs.getBoolean("projection_read",true))projection.start();reloadApps();render();startGps();handler.removeCallbacks(tick);handler.post(tick);}
     }
     @Override protected void onPause(){
         foreground=false;oem.pause();stopScenario();handler.removeCallbacks(tick);stopGps();finishTrip();
@@ -147,7 +154,7 @@ public class LauncherActivity extends Activity {
         super.onPause();
     }
     @Override public void onUserInteraction(){super.onUserInteraction();lastInteraction=SystemClock.elapsedRealtime();}
-    @Override protected void onDestroy(){stopScenario();handler.removeCallbacks(tick);stopGps();oem.stop();super.onDestroy();
+    @Override protected void onDestroy(){stopScenario();handler.removeCallbacks(tick);stopGps();oem.stop();projection.stop();super.onDestroy();
     }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);setIntent(intent);stopScenario();demo.clear();page=HOME;query="";reloadApps();render();
@@ -198,22 +205,35 @@ public class LauncherActivity extends Activity {
     }
     private void navigate(int next){if(page==PREVIEW||page==SCENARIO){stopScenario();demo.clear();}page=next;if(next==SCENARIO){scenarioPosition=0;applyScenario();}if(next!=DRAWER)query="";lastInteraction=SystemClock.elapsedRealtime();render();}
     private void render(){
-        turkish=LauncherStrings.turkish(prefs.getString("language","system"),Locale.getDefault());light=isLight();BG=light?0xffedf3f7:0xff0b1019;PANEL=light?0xfff9fcff:0xff151e2c;TILE=light?0xffdce8ed:0xff243345;TEXT=light?0xff142538:0xffedf5f6;MUTED=light?0xff456172:0xffaac0ca;ACCENT=light?0xff08776e:0xff69e0c7;
+        turkish=LauncherStrings.turkish(prefs.getString("language","system"),Locale.getDefault());light=isLight();BG=light?0xffedf0f2:0xff101215;PANEL=light?0xfffafbfc:0xff1a1d21;TILE=light?0xffe4e9eb:0xff252a30;TEXT=light?0xff20282e:0xfff1f3f5;MUTED=light?0xff52616c:0xffacb6bf;ACCENT=light?0xff176b70:0xff8cd6d1;
         getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(light?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR:0);
-        readings.clear();provenance.clear();graphics.clear();scenarioStatus=null;scenarioPlay=null;oemStatus=oemDoorStatus=outsideValue=outsideOrigin=null;statusLine=liveCoverage=mediaTitle=mediaSubtitle=tripSummary=nowPlayingVolume=null;albumArt=null;lastMediaArt=null;mediaProgress=null;mediaPlay=mediaPrevious=mediaNext=null;
+        studio=null;projectionStatus=homeProjection=homeSpeed=homeRpm=homeSpeedSource=homeRpmSource=null;readings.clear();provenance.clear();graphics.clear();scenarioStatus=null;scenarioPlay=null;oemStatus=oemDoorStatus=outsideValue=null;statusLine=liveCoverage=mediaTitle=mediaSubtitle=tripSummary=nowPlayingVolume=null;albumArt=null;lastMediaArt=null;mediaProgress=null;mediaPlay=mediaPrevious=mediaNext=null;
         int margin=split()?4:10;root=column(margin);root.setBackgroundColor(BG);root.setFocusableInTouchMode(true);
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,insets)->{
             v.setPadding(dp(margin)+insets.getSystemWindowInsetLeft(),dp(margin)+insets.getSystemWindowInsetTop(),
                     dp(margin)+insets.getSystemWindowInsetRight(),dp(margin)+insets.getSystemWindowInsetBottom());return insets;
         });
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);
-        String[] titles={"VEHICORTEX","Applications","Launcher settings","Vehicle data","GPS journeys","PARKED DEMO — NOT LIVE","Local assistant","Screen saver","PARKED SCENARIO — NOT LIVE","Media","Navigation","Vehicle Trip A / B"};
-        TextView title=text(titles[page],split()?18:23,TEXT,true);
-        bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        if(page==HOME){TextClock time=new TextClock(this);time.setFormat24Hour("d MMM · HH:mm");time.setFormat12Hour("d MMM · h:mm a");time.setTextColor(TEXT);time.setTextSize(14);bar.addView(time);bar.addView(button("Customize",v->navigate(CONFIG)));}
-        else bar.addView(button("Home",v->navigate(HOME)));
+        String[] titles={"","Applications","Launcher settings","Vehicle data","GPS journeys","PARKED DEMO — NOT LIVE","Local assistant","Screen saver","PARKED SCENARIO — NOT LIVE","Media","Navigation","Vehicle Trip A / B"};
+        if(page==HOME){
+            // The dashboard is a workspace, not a splash screen. Branding belongs in Settings.
+            bar.setMinimumHeight(dp(32));bar.setPadding(dp(9),0,dp(9),0);
+            homeProjection=text("",13,TEXT,false);singleLine(homeProjection);
+            bar.addView(homeProjection,new LinearLayout.LayoutParams(0,-2,1));
+            if(projection.installed())homeProjection.setOnClickListener(v->{if(!projection.open())toast("App unavailable");});
+            outsideValue=text("— °C",14,TEXT,false);outsideValue.setContentDescription(tr("Outside"));
+            outsideValue.setPadding(dp(6),0,dp(14),0);bar.addView(outsideValue);
+            statusLine=text("",12,MUTED,false);bar.addView(statusLine);
+            TextClock time=new TextClock(this);time.setFormat24Hour("HH:mm");time.setFormat12Hour("h:mm a");
+            time.setTextColor(TEXT);time.setTextSize(15);time.setPadding(dp(12),0,0,0);bar.addView(time);
+        }else{
+            TextView title=text(titles[page],split()?18:23,TEXT,true);
+            bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+            bar.addView(button("Home",v->navigate(HOME)));
+        }
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));
+        if(page==HOME)root.addView(hairline(),new LinearLayout.LayoutParams(-1,1));
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
         LinearLayout body=column(0);scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         if(page==HOME)renderHome(body,scroll);
@@ -229,6 +249,7 @@ public class LauncherActivity extends Activity {
         else if(page==OEM_TRIPS)renderOemTrips(body);
         else addFull(body,text(" ",18,TEXT,false),-2);
         if(page==HOME){
+            root.addView(hairline(),new LinearLayout.LayoutParams(-1,1));
             LinearLayout dock=new LinearLayout(this);
             addWeighted(dock,dockButton("Apps","apps",v->navigate(DRAWER)),-2);
             addWeighted(dock,dockButton("Navigation","navigation",v->navigate(NAVIGATION)),-2);
@@ -252,73 +273,130 @@ public class LauncherActivity extends Activity {
     }
     private LinearLayout row(){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);return row;}
     private void renderHome(LinearLayout body,ScrollView scroll){
-        statusLine=text("Vehicle data unavailable",11,MUTED,false);
-        final TextView homeStatus=statusLine;
         final boolean wide=split();
-        if(wide){homeStatus.setSingleLine(true);homeStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);}
-        body.addView(homeStatus);
-        LinearLayout cockpit=column(0);
-        LinearLayout vehicleRow=row();
-        final int preferredVehicle=LauncherPolicy.homeVehicleHeightDp(getResources().getConfiguration().screenHeightDp,wide);
-        final int preferredGauge=LauncherPolicy.homeGaugeHeightDp(getResources().getConfiguration().screenHeightDp,wide);
-        LinearLayout.LayoutParams carLayout=new LinearLayout.LayoutParams(0,dp(preferredVehicle),1);
-        carLayout.setMargins(dp(4),dp(4),dp(4),dp(4));
-        View vehicleCard=gauge(live,null,"Vehicle status");vehicleRow.addView(vehicleCard,carLayout);
-        LinearLayout outside=column(wide?3:8);outside.setGravity(Gravity.CENTER);outside.setBackground(shape(PANEL,12));
-        outside.addView(text("Outside",wide?10:12,MUTED,false));
-        outsideValue=text("— °C",wide?19:24,TEXT,true);outside.addView(outsideValue);
-        outsideOrigin=text("Unavailable",wide?9:10,MUTED,false);outside.addView(outsideOrigin);
-        LinearLayout.LayoutParams tempLayout=new LinearLayout.LayoutParams(dp(wide?220:100),wide?dp(preferredVehicle):-2);tempLayout.setMargins(dp(4),dp(4),dp(4),dp(4));
-        LinearLayout side=column(0);
-        Button tripButton=button("Trip A / B",v->navigate(OEM_TRIPS));
+        LinearLayout primary=new LinearLayout(this);
+        primary.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+        primary.setBaselineAligned(false);
+        LinearLayout vehicle=renderVehicleOverview();
+        LinearLayout services=column(0);
+        LinearLayout navigation=renderHomeNavigation();
+        LinearLayout media=renderHomeMedia();
         if(wide){
-            side.setOrientation(LinearLayout.HORIZONTAL);side.setGravity(Gravity.CENTER_VERTICAL);
-            side.addView(outside,new LinearLayout.LayoutParams(0,-1,1));
-            LinearLayout.LayoutParams tripLayout=new LinearLayout.LayoutParams(0,dp(48),1);
-            tripLayout.leftMargin=dp(4);side.addView(tripButton,tripLayout);
-        }else{
-            side.addView(outside,new LinearLayout.LayoutParams(-1,-2));addFull(side,tripButton,-2);
-        }
-        vehicleRow.addView(side,tempLayout);
-        outside.setOnClickListener(v->navigate(VEHICLE));cockpit.addView(vehicleRow);
-        LinearLayout gauges=row();
-        int gaugeHeight=dp(preferredGauge);
-        View speedCard=gauge(live,VehicleState.Signal.SPEED,"Speed");
-        View rpmCard=gauge(live,VehicleState.Signal.RPM,"Engine RPM");
-        addWeighted(gauges,speedCard,gaugeHeight);addWeighted(gauges,rpmCard,gaugeHeight);
-        cockpit.addView(gauges);
-        if(wide){
-            Runnable fitPrimary=()->{
-                int available=scroll.getHeight()-homeStatus.getHeight();
-                if(available<=0)return;
-                int[] heights=LauncherPolicy.homePrimaryHeightsDp((int)(available/getResources().getDisplayMetrics().density),preferredVehicle,preferredGauge);
-                resizeCard(vehicleCard,dp(heights[0]));resizeCard(side,dp(heights[0]));
-                resizeCard(speedCard,dp(heights[1]));resizeCard(rpmCard,dp(heights[1]));
+            LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,-1,57f);
+            left.setMargins(dp(4),dp(4),dp(4),dp(4)); primary.addView(vehicle,left);
+            LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(0,-1,43f);
+            right.setMargins(dp(2),dp(4),dp(4),dp(4));primary.addView(services,right);
+            services.addView(navigation,new LinearLayout.LayoutParams(-1,0,1));
+            LinearLayout.LayoutParams mediaLayout=new LinearLayout.LayoutParams(-1,dp(Math.round(105*textScale())));
+            mediaLayout.topMargin=dp(6);services.addView(media,mediaLayout);
+            body.addView(primary,new LinearLayout.LayoutParams(-1,dp(LauncherPolicy.minimalPanelHeightDp(0,textScale()))));
+            Runnable fit=()->{
+                int availablePx=scroll.getHeight();
+                if(availablePx<=0)return;
+                int height=dp(LauncherPolicy.minimalPanelHeightDp(
+                    (int)(availablePx/getResources().getDisplayMetrics().density),textScale()));
+                android.view.ViewGroup.LayoutParams lp=primary.getLayoutParams();
+                if(lp.height!=height){lp.height=height;primary.setLayoutParams(lp);}
             };
-            scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(b-t!=ob-ot||r-l!=or-ol)scroll.post(fitPrimary);});
-            scroll.post(fitPrimary);
+            scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{if(b-t!=ob-ot||r-l!=orr-ol)scroll.post(fit);});
+            scroll.post(fit);
+        }else{
+            // A narrow window remains scrollable and never compresses the touch controls.
+            primary.addView(vehicle,new LinearLayout.LayoutParams(-1,dp(270)));
+            addFull(services,navigation,-2);addFull(services,media,-2);
+            primary.addView(services,new LinearLayout.LayoutParams(-1,-2));
+            body.addView(primary,new LinearLayout.LayoutParams(-1,-2));
         }
+        // Secondary, configurable telemetry stays available below the primary controls.
         LinearLayout metrics=row();
         for(int i=0;i<metricCount();i++){final int index=i;VehicleState.Signal signal=metric(i);View card=vehicleMetric(signal,live);
             card.setOnClickListener(v->navigate(VEHICLE));card.setOnLongClickListener(v->{chooseMetric(index);return true;});
             addWeighted(metrics,card,-2);
-            if(!split()&&i==1&&metricCount()>2){cockpit.addView(metrics);metrics=row();}
-        }cockpit.addView(metrics);
-        body.addView(cockpit);
+            if(!wide&&i==1&&metricCount()>2){body.addView(metrics);metrics=row();}
+        }
+        body.addView(metrics);
         int widget=prefs.getInt("widget_id",-1);
         if(widget>=0){try{AppWidgetProviderInfo info=AppWidgetManager.getInstance(this).getAppWidgetInfo(widget);
             if(info!=null)addFull(body,widgetHost.createView(this,widget,info),dp(110));
             else addFull(body,text("Widget unavailable — remove or replace in settings",12,MUTED,false),-2);
         }catch(RuntimeException e){addFull(body,text("Widget unavailable",12,MUTED,false),-2);}}
     }
-    private void resizeCard(View card,int height){
-        android.view.ViewGroup.LayoutParams params=card.getLayoutParams();
-        if(params.height!=height){params.height=height;card.setLayoutParams(params);}
+    private void singleLine(TextView view){view.setSingleLine(true);view.setEllipsize(android.text.TextUtils.TruncateAt.END);}
+    private View hairline(){
+        View v=new View(this);v.setBackgroundColor(light?0x30203040:0x35ffffff);return v;
+    }
+    private LinearLayout renderVehicleOverview(){
+        LinearLayout card=column(0);
+        FrameLayout stage=new FrameLayout(this);
+        studio=new StudioView(this,BG,turkish);studio.setImageResource(R.drawable.egea_studio);
+        studio.setScaleType(ImageView.ScaleType.FIT_CENTER);studio.setContentDescription(tr("Vehicle status"));
+        studio.setOnClickListener(v->navigate(VEHICLE));stage.addView(studio,new FrameLayout.LayoutParams(-1,-1));
+        card.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout strip=row();
+        strip.addView(homeInstrument(VehicleState.Signal.SPEED,"Speed"),new LinearLayout.LayoutParams(0,-2,1));
+        strip.addView(hairline(),new LinearLayout.LayoutParams(1,dp(22)));
+        strip.addView(homeInstrument(VehicleState.Signal.RPM,"Engine RPM"),new LinearLayout.LayoutParams(0,-2,1));
+        strip.addView(hairline(),new LinearLayout.LayoutParams(1,dp(22)));
+        TextView tripLink=text("Trip A / B",14,TEXT,false);tripLink.setGravity(Gravity.CENTER);
+        tripLink.setOnClickListener(v->navigate(OEM_TRIPS));strip.addView(tripLink,new LinearLayout.LayoutParams(0,dp(48),1));
+        card.addView(strip);return card;
+    }
+    private LinearLayout homeInstrument(VehicleState.Signal signal,String title){
+        LinearLayout instrument=column(1);instrument.setGravity(Gravity.CENTER);instrument.setMinimumHeight(dp(48));
+        TextView value=text("",16,TEXT,false);singleLine(value);instrument.addView(value);
+        TextView source=text("",10,MUTED,false);singleLine(source);instrument.addView(source);
+        instrument.setContentDescription(tr(title));
+        if(signal==VehicleState.Signal.SPEED){homeSpeed=value;homeSpeedSource=source;}
+        else{homeRpm=value;homeRpmSource=source;}
+        instrument.setOnClickListener(v->navigate(VEHICLE));return instrument;
+    }
+    private Button quickButton(String label,View.OnClickListener click){
+        Button b=button(label,click);b.setMinWidth(0);b.setMinimumWidth(0);
+        b.setPadding(dp(8),0,dp(8),0);b.setTextSize(12*textScale());singleLine(b);
+        return b;
+    }
+    private LinearLayout renderHomeNavigation(){
+        LinearLayout zone=column(8);zone.setGravity(Gravity.CENTER_VERTICAL);zone.setMinimumHeight(dp(72));
+        zone.setBackground(new StreetPattern(light));
+        LinearLayout info=row();info.addView(new DockIcon(this,"navigation",ACCENT),new LinearLayout.LayoutParams(dp(34),dp(34)));
+        LinearLayout labels=column(6);TextView title=text("Route guidance",18,TEXT,true);
+        singleLine(title);labels.addView(title);
+        TextView hint=text("Route data unavailable",12,MUTED,false);singleLine(hint);labels.addView(hint);
+        info.addView(labels,new LinearLayout.LayoutParams(0,-2,1));zone.addView(info);
+        zone.setOnClickListener(v->navigate(NAVIGATION));return zone;
+    }
+    private LinearLayout renderHomeMedia(){
+        LinearLayout card=row();card.setPadding(dp(8),dp(4),dp(8),dp(4));
+        GradientDrawable surface=shape(PANEL,12);surface.setStroke(1,light?0x33203040:0x44ffffff);card.setBackground(surface);
+        FrameLayout artwork=new FrameLayout(this);artwork.setBackground(shape(TILE,8));artwork.setClipToOutline(true);
+        artwork.addView(new DockIcon(this,"media",MUTED),new FrameLayout.LayoutParams(dp(32),dp(32),Gravity.CENTER));
+        albumArt=new ImageView(this);albumArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        albumArt.setContentDescription(tr("Album art"));albumArt.setVisibility(View.INVISIBLE);
+        artwork.addView(albumArt,new FrameLayout.LayoutParams(-1,-1));
+        int cover=dp(Math.max(50,Math.min(84,widthDp()/9)));
+        card.addView(artwork,new LinearLayout.LayoutParams(cover,cover));artwork.setOnClickListener(v->navigate(MEDIA));
+        LinearLayout details=column(0);details.setPadding(dp(8),0,0,0);details.setGravity(Gravity.CENTER_VERTICAL);
+        mediaTitle=text("Now playing",15,TEXT,true);singleLine(mediaTitle);details.addView(mediaTitle);
+        mediaSubtitle=text("No active source",11,MUTED,false);singleLine(mediaSubtitle);details.addView(mediaSubtitle);
+        details.setOnClickListener(v->navigate(MEDIA));
+        mediaProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);mediaProgress.setMax(1000);
+        mediaProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        mediaProgress.setVisibility(View.GONE);details.addView(mediaProgress,new LinearLayout.LayoutParams(-1,dp(4)));
+        LinearLayout controls=row();
+        mediaPrevious=quickButton("⏮",v->mediaAction(0));mediaPrevious.setContentDescription(tr("Previous"));
+        mediaPlay=quickButton("▶",v->mediaAction(1));mediaPlay.setContentDescription(tr("Play or pause"));
+        mediaNext=quickButton("⏭",v->mediaAction(2));mediaNext.setContentDescription(tr("Next"));
+        for(Button b:new Button[]{mediaPrevious,mediaPlay,mediaNext}){
+            b.setBackgroundColor(0);b.setPadding(0,0,0,0);b.setTextSize(18);
+            controls.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));
+        }
+        details.addView(controls);card.addView(details,new LinearLayout.LayoutParams(0,-2,1));return card;
     }
     private LinearLayout renderNavigation(){
         LinearLayout nav=column(6);nav.setBackground(shape(PANEL,12));
         AppEntry assigned=findFavorite(0);nav.addView(text(assigned==null?"Select navigation app":assigned.label,12,MUTED,false));
         nav.addView(button("Open navigation",v->openSlot(0)));
+        if(projection.installed())addProjection(nav);
         LinearLayout destinations=row();
         String[] destinationLabels={"Home destination","Work destination","Other destination"};
         for(int i=0;i<3;i++){final int index=i;String address=prefs.getString("destination_"+i,"");
@@ -331,10 +409,10 @@ public class LauncherActivity extends Activity {
         return nav;
     }
     private View dockButton(String title,String icon,View.OnClickListener click){
-        LinearLayout tile=column(4);tile.setGravity(Gravity.CENTER);tile.setBackground(shape(TILE,10));
-        tile.setMinimumHeight(dp(56));tile.setFocusable(true);tile.setContentDescription(tr(title));tile.setOnClickListener(click);
-        tile.addView(new DockIcon(this,icon,ACCENT),new LinearLayout.LayoutParams(dp(25),dp(25)));
-        TextView cap=text(title,10,TEXT,true);cap.setMaxLines(1);cap.setGravity(Gravity.CENTER);tile.addView(cap);
+        LinearLayout tile=column(3);tile.setGravity(Gravity.CENTER);tile.setBackgroundResource(android.R.drawable.list_selector_background);
+        tile.setMinimumHeight(dp(60));tile.setFocusable(true);tile.setContentDescription(tr(title));tile.setOnClickListener(click);
+        tile.addView(new DockIcon(this,icon,TEXT),new LinearLayout.LayoutParams(dp(25),dp(25)));
+        TextView cap=text(title,10,TEXT,false);cap.setMaxLines(1);cap.setGravity(Gravity.CENTER);tile.addView(cap);
         return tile;
     }
     private View gauge(VehicleState data,VehicleState.Signal signal,String title){
@@ -483,7 +561,7 @@ public class LauncherActivity extends Activity {
         for(AppEntry entry:apps){
             if(!LauncherPolicy.matches(entry.label,entry.component.getPackageName(),query))continue;
             if(found%cols==0){row=new LinearLayout(this);results.addView(row,new LinearLayout.LayoutParams(-1,-2));}
-            LinearLayout tile=column(8);tile.setGravity(Gravity.CENTER);tile.setBackground(shape(PANEL,12));tile.setFocusable(true);
+            LinearLayout tile=column(8);tile.setGravity(Gravity.CENTER);tile.setBackgroundResource(android.R.drawable.list_selector_background);tile.setFocusable(true);
             ImageView icon=new ImageView(this);icon.setImageDrawable(entry.icon);tile.addView(icon,new LinearLayout.LayoutParams(dp(38),dp(38)));
             TextView label=text(entry.label,13,TEXT,false);label.setText(entry.label);label.setGravity(Gravity.CENTER);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(label);
             tile.setContentDescription(entry.label);tile.setOnClickListener(v->launch(entry));
@@ -493,6 +571,7 @@ public class LauncherActivity extends Activity {
         else if(found%cols!=0)for(int i=found%cols;i<cols;i++)addWeighted(row,new View(this),dp(96));
     }
     private void renderConfig(LinearLayout body){
+        addFull(body,text("Vehicortex Launcher",15,TEXT,true),-2);
         String lang=prefs.getString("language","system");
         addFull(body,button(tr("Language")+": "+tr("tr".equals(lang)?"Turkish":"en".equals(lang)?"English":"System"),v->{
             String[] ids={"system","en","tr"};
@@ -511,6 +590,7 @@ public class LauncherActivity extends Activity {
         addFull(body,button("Reset dashboard cards",v->{SharedPreferences.Editor edit=prefs.edit().remove("metric_count");for(int i=0;i<4;i++)edit.remove("metric_"+i);edit.apply();render();}),-2);
         addFull(body,button(tr("GPS speed")+": "+tr(prefs.getBoolean("gps",false)?"On":"Off"),v->toggleGps()),-2);
         addFull(body,button(tr("OEM display data")+": "+tr(prefs.getBoolean("oem_read",true)?"On":"Off"),v->{boolean on=!prefs.getBoolean("oem_read",true);prefs.edit().putBoolean("oem_read",on).apply();oem.resume(on);render();}),-2);
+        addFull(body,button(tr("Projection observation")+": "+tr(prefs.getBoolean("projection_read",true)?"On":"Off"),v->{boolean on=!prefs.getBoolean("projection_read",true);prefs.edit().putBoolean("projection_read",on).apply();if(on)projection.start();else projection.stop();render();}),-2);
         addFull(body,button("Bluetooth status permission",v->requestBluetooth()),-2);
         addFull(body,button("Media notification access (optional)",v->openSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)),-2);
         addFull(body,button("GPS journeys",v->navigate(TRIPS)),-2);
@@ -564,12 +644,12 @@ public class LauncherActivity extends Activity {
             TextView tag=provenance.get(signal);if(tag!=null)updateText(tag,source);
             updateDescription(e.getValue(),tr(signal.label)+" "+display+" "+source);
         }
+        if(homeSpeed!=null){refreshHomeInstrument(homeSpeed,homeSpeedSource,VehicleState.Signal.SPEED,now);refreshHomeInstrument(homeRpm,homeRpmSource,VehicleState.Signal.RPM,now);}
         if(oemStatus!=null){String key=oem.lastKey(now);updateText(oemStatus,tr(oem.enabled()?"OEM K2401 detected":"OEM data not enabled")+" · "+tr("Last steering key")+": "+(key==null?"—":tr(key)));}
         if(outsideValue!=null){
             updateText(outsideValue,displayed(live,VehicleState.Signal.OUTSIDE,now));
-            VehicleState.Reading r=live.read(VehicleState.Signal.OUTSIDE,now);
-            updateText(outsideOrigin,r==null?tr(LauncherPolicy.availabilityLabel(live.availability(VehicleState.Signal.OUTSIDE,now))):r.source.name()+" · "+(r.ageMs(now)/1000)+" s");
         }
+        if(studio!=null)studio.update(LauncherPolicy.studioSignals(live,now));
         if(oemDoorStatus!=null){
             String status=tr("Front door packets")+": "+oem.doorPackets()+" · "+tr(oem.doorRoutingLabel());
             updateText(oemDoorStatus,status);
@@ -581,14 +661,31 @@ public class LauncherActivity extends Activity {
         }
         for(CockpitGraphic graphic:graphics)graphic.invalidate();
     }
+    private void refreshHomeInstrument(TextView value,TextView source,VehicleState.Signal signal,long now){
+        String display=displayed(live,signal,now);updateText(value,display);
+        VehicleState.Reading reading=live.read(signal,now);
+        String label=reading==null?tr(LauncherPolicy.availabilityLabel(live.availability(signal,now))):
+            reading.source.name()+" · "+tr(reading.quality.name());
+        source.setVisibility(reading!=null&&reading.source==VehicleState.Source.GPS?View.VISIBLE:View.GONE);updateText(source,label);updateDescription(value,tr(signal==VehicleState.Signal.RPM?"Engine RPM":"Speed")+" "+display+" "+label);
+    }
     private void refreshLive(){
         refreshVehicleReadings();long now=SystemClock.elapsedRealtime();
         if(statusLine!=null){
-            VehicleState.Reading speed=live.read(VehicleState.Signal.SPEED,now);
-            LauncherPolicy.Coverage c=LauncherPolicy.coverage(live,now);
-            String speedLabel=speed==null?tr("GPS speed unavailable"):speed.source==VehicleState.Source.GPS?tr("GPS speed"):tr("Speed")+" "+speed.source.name();
-            updateText(statusLine,(c.source(VehicleState.Source.CAN)==0?tr("CAN offline"):tr("CAN readings")+" "+c.source(VehicleState.Source.CAN))+"  •  OEM "+c.source(VehicleState.Source.OEM)+"  •  "+speedLabel+"  •  "+connectionStatus());
+            updateText(statusLine,connectionStatus().split("  •  ")[0]);
         }
+        if(homeProjection!=null){
+            ProjectionState state=projection.state();
+            boolean connected=state.connection(now)==ProjectionState.Connection.CONNECTED;
+            String name="ZLink";
+            switch(state.mode(now)){
+                case CARPLAY_WIRED:case CARPLAY_WIRELESS:name="CarPlay";break;
+                case ANDROID_AUTO_WIRED:case ANDROID_AUTO_WIRELESS:name="Android Auto";break;
+                default:break;
+            }
+            updateText(homeProjection,projection.registered()?name+(connected?"  ●":state.connection(now)==ProjectionState.Connection.DISCONNECTED?"  ○":"  —"):tr("Projection observation unavailable"));
+            homeProjection.setTextColor(connected?ACCENT:TEXT);
+        }
+        if(projectionStatus!=null)updateText(projectionStatus,projectionDetail(now));
         if(tripSummary!=null)updateText(tripSummary,trip==null?tr("Not recording"):formatTrip(trip));
         if(mediaTitle!=null)refreshMedia();
     }
@@ -715,7 +812,35 @@ public class LauncherActivity extends Activity {
         LinearLayout controls=row();mediaPrevious=button("⏮",v->mediaAction(0));mediaPrevious.setContentDescription(tr("Previous"));mediaPlay=button("▶",v->mediaAction(1));mediaPlay.setContentDescription(tr("Play or pause"));mediaNext=button("⏭",v->mediaAction(2));mediaNext.setContentDescription(tr("Next"));
         addWeighted(controls,mediaPrevious,-2);addWeighted(controls,mediaPlay,-2);addWeighted(controls,mediaNext,-2);card.addView(controls);
         LinearLayout volume=row();addWeighted(volume,button("−",v->adjustVolume(-1)),-2);nowPlayingVolume=text("Volume —",12,TEXT,true);volume.addView(nowPlayingVolume);addWeighted(volume,button("+",v->adjustVolume(1)),-2);card.addView(volume);
+        if(projection.installed())addProjection(card);
         card.addView(button("Open music",v->openSlot(1)));card.addView(button("Media source",v->chooseMediaSource()));return card;
+    }
+    private String projectionLabel(long now){
+        ProjectionState state=projection.state();
+        String mode;
+        switch(state.mode(now)){
+            case CARPLAY_WIRED: mode="CarPlay · "+tr("Wired");break;
+            case CARPLAY_WIRELESS: mode="CarPlay · "+tr("Wireless");break;
+            case ANDROID_AUTO_WIRED: mode="Android Auto · "+tr("Wired");break;
+            case ANDROID_AUTO_WIRELESS: mode="Android Auto · "+tr("Wireless");break;
+            default: mode="ZLink";
+        }
+        return mode+" · "+tr(state.connection(now)==ProjectionState.Connection.CONNECTED?"Last reported connected":
+                state.connection(now)==ProjectionState.Connection.DISCONNECTED?"Last reported disconnected":"Status unavailable");
+    }
+    private String projectionDetail(long now){
+        if(!projection.registered())return tr("Projection observation unavailable");
+        ProjectionState state=projection.state();
+        return projectionLabel(now)+"\n"+tr("Audio stream")+": "+projectionActivity(state.audio(now))+" · "+tr("Phone call")+": "+projectionActivity(state.call(now))
+                +"\n"+tr("Unverified OEM events; track and route metadata require a separate source.");
+    }
+    private String projectionActivity(ProjectionState.Activity state){
+        return tr(state==ProjectionState.Activity.ACTIVE?"ON":state==ProjectionState.Activity.INACTIVE?"OFF":"Unavailable");
+    }
+    private void addProjection(LinearLayout card){
+        projectionStatus=text(projectionDetail(SystemClock.elapsedRealtime()),11,MUTED,false);
+        card.addView(projectionStatus);
+        card.addView(button("Open ZLink",v->{if(!projection.open())toast("App unavailable");}));
     }
     private void chooseMediaSource(){
         java.util.ArrayList<String> names=new java.util.ArrayList<>(),ids=new java.util.ArrayList<>();names.add(tr("Auto"));ids.add("");
@@ -735,7 +860,7 @@ public class LauncherActivity extends Activity {
             String preferred=prefs.getString("media_source","");
             for(MediaController c:sessions){if(!preferred.isEmpty()&&!preferred.equals(c.getPackageName()))continue;if(controller==null)controller=c;PlaybackState state=c.getPlaybackState();if(state!=null&&state.getState()==PlaybackState.STATE_PLAYING){controller=c;break;}}
         }catch(RuntimeException ignored){}
-        boolean playing=false;long actions=0,duration=0,position=0;String title="Media",sub="No active source";android.graphics.Bitmap art=null;
+        boolean playing=false;long actions=0,duration=0,position=0;String title=page==HOME?"Now playing":"Media",sub="No active source";android.graphics.Bitmap art=null;
         if(controller!=null){try{PlaybackState state=controller.getPlaybackState();if(state!=null){playing=state.getState()==PlaybackState.STATE_PLAYING;actions=state.getActions();position=LauncherPolicy.mediaPosition(state.getPosition(),state.getLastPositionUpdateTime(),SystemClock.elapsedRealtime(),state.getPlaybackSpeed(),playing);}
             String source=controller.getPackageName();
             boolean radio=OemDiscovery.radioCandidate(source);
@@ -751,10 +876,11 @@ public class LauncherActivity extends Activity {
             if(radio){sub=tr("OEM radio candidate")+(sub.isEmpty()?"":" · "+sub);duration=0;}
         }catch(RuntimeException ignored){}
         }
-        updateText(mediaTitle,controller==null?tr(title):title);updateText(mediaSubtitle,controller==null?tr(sub):sub);if(art!=lastMediaArt){albumArt.setImageBitmap(art);lastMediaArt=art;}mediaProgress.setVisibility(duration>0?View.VISIBLE:View.GONE);if(duration>0)mediaProgress.setProgress((int)Math.min(1000,1000.0*position/duration));
+        updateText(mediaTitle,controller==null?tr(title):title);updateText(mediaSubtitle,controller==null?tr(sub):sub);if(art!=lastMediaArt){albumArt.setImageBitmap(art);lastMediaArt=art;}if(page==HOME)albumArt.setVisibility(art==null?View.INVISIBLE:View.VISIBLE);mediaProgress.setVisibility(duration>0?View.VISIBLE:View.GONE);if(duration>0)mediaProgress.setProgress((int)Math.min(1000,1000.0*position/duration));
         updateText(mediaPlay,playing?"Ⅱ":"▶");mediaPrevious.setEnabled((actions&PlaybackState.ACTION_SKIP_TO_PREVIOUS)!=0);mediaNext.setEnabled((actions&PlaybackState.ACTION_SKIP_TO_NEXT)!=0);
         mediaPlay.setEnabled((actions&(PlaybackState.ACTION_PLAY_PAUSE|(playing?PlaybackState.ACTION_PAUSE:PlaybackState.ACTION_PLAY)))!=0);
-        try{AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);updateText(nowPlayingVolume,tr("Volume")+" "+audio.getStreamVolume(AudioManager.STREAM_MUSIC)+"/"+audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC));}catch(RuntimeException ignored){}
+        if(page==HOME){mediaPrevious.setAlpha(mediaPrevious.isEnabled()?1f:.45f);mediaPlay.setAlpha(mediaPlay.isEnabled()?1f:.45f);mediaNext.setAlpha(mediaNext.isEnabled()?1f:.45f);}
+        if(nowPlayingVolume!=null)try{AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);updateText(nowPlayingVolume,tr("Volume")+" "+audio.getStreamVolume(AudioManager.STREAM_MUSIC)+"/"+audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC));}catch(RuntimeException ignored){}
     }
     private void mediaAction(int action){
         if(controller==null)return;try{PlaybackState s=controller.getPlaybackState();if(s==null)return;long a=s.getActions();boolean playing=s.getState()==PlaybackState.STATE_PLAYING;

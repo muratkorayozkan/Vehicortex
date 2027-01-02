@@ -1,4 +1,5 @@
 package com.vehicortex.launcher;
+import com.vehicortex.vehicle.VehicleState.Signal;
 import com.vehicortex.vehicle.VehicleState;
 import com.vehicortex.vehicle.VehicleReplay;
 
@@ -6,6 +7,17 @@ public final class LauncherPolicyTest {
     private static int count;
     private static void check(boolean valid,String message){if(!valid)throw new AssertionError(message);count++;}
     public static void main(String[] args){
+        VehicleState studio=new VehicleState();
+        check(LauncherPolicy.studioSignals(studio,0).isEmpty(),"no fabricated signals");
+        studio.put(Signal.OPENINGS,1,VehicleState.Source.OEM,100);
+        check(LauncherPolicy.studioSignals(studio,100).equals(java.util.EnumSet.of(Signal.OPENINGS)),"unknown opening stays generic");
+        for(Signal s:new Signal[]{Signal.DOOR_FL,Signal.DOOR_FR,Signal.REVERSE,Signal.BRAKE_LIGHT})
+            studio.put(s,1,VehicleState.Source.OEM,110);
+        check(LauncherPolicy.studioSignals(studio,110).equals(java.util.EnumSet.of(Signal.DOOR_FL,Signal.DOOR_FR,Signal.REVERSE,Signal.BRAKE_LIGHT)),"concurrent overlays replace generic hint");
+        studio.put(Signal.DOOR_FL,0,VehicleState.Source.OEM,120);
+        check(!LauncherPolicy.studioSignals(studio,120).contains(Signal.DOOR_FL),"door closed");
+        check(!LauncherPolicy.studioSignals(studio,1611).contains(Signal.REVERSE),"expired reverse removed");
+        check(LauncherPolicy.studioSignals(studio,100000).isEmpty(),"stale overlays cleared");
         check(LauncherPolicy.appColumns(320)==2,"compact portrait");
         check(LauncherPolicy.appColumns(440)==3,"medium width");
         check(LauncherPolicy.appColumns(682)==4,"1024x600 at 240 dpi");
@@ -13,22 +25,22 @@ public final class LauncherPolicyTest {
         check(LauncherPolicy.splitHome(682,true),"target landscape layout");
         check(!LauncherPolicy.splitHome(400,true),"narrow landscape");
         check(!LauncherPolicy.splitHome(682,false),"portrait layout");
-        check(LauncherPolicy.homeGaugeHeightDp(400,true)==112,"1024x600 240 dpi reserves dock and gauge labels");
-        check(LauncherPolicy.homeGaugeHeightDp(600,true)==136,"1024x600 160 dpi retains larger gauges");
-        check(LauncherPolicy.homeGaugeHeightDp(339,true)==96,"very short landscape compact gauges");
-        check(LauncherPolicy.homeGaugeHeightDp(459,true)==112,"compact height boundary");
-        check(LauncherPolicy.homeGaugeHeightDp(460,true)==136,"roomier height boundary");
-        check(LauncherPolicy.homeGaugeHeightDp(600,false)==112,"narrow layout remains compact");
-        check(LauncherPolicy.homeVehicleHeightDp(600,true)==184,"head unit vehicle hero height");
-        check(LauncherPolicy.homeVehicleHeightDp(400,true)==140,"compact vehicle hero height");
-        check(LauncherPolicy.homeVehicleHeightDp(339,true)==112,"short viewport hero compact");
-        int[] shortViewport=LauncherPolicy.homePrimaryHeightsDp(141,112,96);
-        check(shortViewport[0]+shortViewport[1]+18<=141,"API 31 measured cockpit viewport contains both rows");
-        check(shortViewport[0]>=62&&shortViewport[1]>=54,"compact rows maintain usable minimums");
-        int[] normalViewport=LauncherPolicy.homePrimaryHeightsDp(300,140,112);
-        check(normalViewport[0]==140&&normalViewport[1]==112,"wide viewport retains preferred dimensions");
-        int[] tinyViewport=LauncherPolicy.homePrimaryHeightsDp(80,112,96);
-        check(tinyViewport[0]==62&&tinyViewport[1]==54,"tiny viewport keeps scrollable minimums");
+        check(LauncherPolicy.minimalPanelHeightDp(216,1f)==216,"target minimum keeps media controls usable");
+        check(LauncherPolicy.minimalPanelHeightDp(256,1f)==256,"landscape fits measured viewport");
+        check(LauncherPolicy.minimalPanelHeightDp(320,1f)==320,"roomy viewport");
+        check(LauncherPolicy.minimalPanelHeightDp(600,1f)==340,"limit hero size to leave room for secondary data");
+        check(LauncherPolicy.minimalPanelHeightDp(141,1f)==216,"short viewport scrolls rather than clipping controls");
+        check(LauncherPolicy.minimalPanelHeightDp(0,1f)==216,"initial measurement fallback");
+        check(LauncherPolicy.minimalPanelHeightDp(216,1.12f)==228,"large text reserves extra space");
+        check(LauncherPolicy.minimalPanelHeightDp(200,.9f)==216,"compact display preserves touch targets");
+        check(LauncherPolicy.minimalPanelHeightDp(0,Float.NaN)==216,"invalid scale safe fallback");
+        check(LauncherPolicy.minimalPanelHeightDp(-1,5f)==236,"invalid size and scale bounded");
+        check(LauncherPolicy.minimalPanelHeightDp(252,1.12f)==252,"large text fits roomy viewport");
+        check(LauncherPolicy.minimalPanelHeightDp(800,1.2f)==340,"large screen leaves secondary metrics accessible");
+        check(LauncherPolicy.minimalPanelHeightDp(100,Float.POSITIVE_INFINITY)==216,"infinite scale safe fallback");
+        check(LauncherStrings.get("Route data unavailable",true).equals("Rota verisi yok"),"localized unknown route");
+        check(LauncherStrings.get("Now playing",true).equals("Şu an çalıyor"),"localized now playing");
+        check(LauncherStrings.get("Route guidance",false).equals("Route guidance"),"English route label preserved");
         check(LauncherPolicy.matches("İstanbul Harita","example.maps","istanbul"),"Turkish I");
         check(LauncherPolicy.matches("Müzik","example.audio","muzik"),"diacritics");
         check(LauncherPolicy.matches("Maps","example.maps","EXAMPLE"),"package search");

@@ -1,9 +1,10 @@
 # Vehicortex Launcher
 
-Independent Android APK, package `com.vehicortex.launcher`, [development version 0.10.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.10.0-dev-53170503933-1). Inspector remains a separate app.
+Independent Android APK, package `com.vehicortex.launcher`, development version 0.11.0-dev. Inspector remains a separate app.
 
 ## Dashboard
-- Vehicle-first dashboard: an original Egea-inspired dynamic schematic above speed/RPM, dedicated outside-temperature reading, four configurable metric cards (tap for full vehicle data; long press to replace). All vehicle fields are unavailable until measured. GPS can optionally provide labeled speed estimates only.
+- Minimal Cockpit pairs the vehicle and Trip A/B with navigation access and MediaSession playback. The street pattern is decorative. ZLink connection events require parked verification.
+- Vehicle-first dashboard: a silver Egea with light, door, brake and reverse overlays above speed/RPM, dedicated outside-temperature reading, four configurable metric cards (tap for full vehicle data; long press to replace). All vehicle fields are unavailable until measured. GPS can optionally provide labeled speed estimates only.
 - Full vehicle data includes engine/fuel, temperatures, voltage, range, steering, reverse, turbo/load, DPF, TPMS, park sensors, headlight/indicator/brake lights, doors and trunk. Passive state is not parking-gated. Actual CAN/OBD/MCU integration is deferred. Parked demo is strictly separate from live state and never transmits.
 - Customize: theme (dark/light/time-of-day), Android media and location permissions, optional Bluetooth status, one Android widget via system picker, idle clock (off by default), and application assignments. FM Radio and Camera are launchable-app shortcuts only. Assistant remains empty. OEM reverse view is not touched.
 - Compatible Android media sessions require user-enabled notification access. No notification content is stored or exported. Media volume is the Android media stream, not verified MCU volume.

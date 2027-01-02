@@ -1,4 +1,5 @@
 package com.vehicortex.launcher;
+import com.vehicortex.vehicle.VehicleState.Signal;
 
 import java.text.Normalizer;
 import com.vehicortex.vehicle.VehicleState;
@@ -8,27 +9,27 @@ import java.util.Locale;
 /** Independent, platform-neutral layout and search rules. */
 final class LauncherPolicy {
     private LauncherPolicy() {}
+    private static final java.util.EnumSet<Signal> STUDIO = java.util.EnumSet.of(
+        Signal.DOOR_FL,Signal.DOOR_FR,Signal.DOOR_RL,Signal.DOOR_RR,Signal.TRUNK,
+        Signal.OPENINGS,Signal.ILLUMINATION,Signal.HEADLIGHTS,Signal.BRAKE_LIGHT,
+        Signal.REVERSE,Signal.LEFT_INDICATOR,Signal.RIGHT_INDICATOR);
+
+    static java.util.EnumSet<Signal> studioSignals(VehicleState state,long now){
+        java.util.EnumSet<Signal> active=java.util.EnumSet.noneOf(Signal.class);
+        for(Signal signal:STUDIO) if(state.active(signal,now)) active.add(signal);
+        if(active.contains(Signal.DOOR_FL)||active.contains(Signal.DOOR_FR)||
+           active.contains(Signal.DOOR_RL)||active.contains(Signal.DOOR_RR)||active.contains(Signal.TRUNK))
+            active.remove(Signal.OPENINGS);
+        return active;
+    }
     static int appColumns(int widthDp) { return widthDp >= 900 ? 5 : widthDp >= 600 ? 4 : widthDp >= 440 ? 3 : 2; }
     static boolean splitHome(int widthDp, boolean landscape) { return landscape && widthDp >= 520; }
-    /** Reserve room for labels, metrics and the fixed eight-icon dock on short landscapes.
-     * The same 1024×600 pixels can represent 400 dp or 600 dp depending on density. */
-    static int homeGaugeHeightDp(int heightDp,boolean split) {
-        if(heightDp<340)return 96;
-        return split&&heightDp>=460?136:112;
-    }
-    static int homeVehicleHeightDp(int heightDp,boolean split){
-        if(heightDp<340)return 112;
-        return split&&heightDp>=460?184:140;
-    }
-    /** Size both primary rows against the measured scroll viewport, not display height.
-     * Budget 16 dp for row margins and 2 dp for pixel rounding. On tiny windows,
-     * keep usable cards and allow vertical scrolling instead of collapsing labels. */
-    static int[] homePrimaryHeightsDp(int availableDp,int preferredVehicle,int preferredGauge){
-        int usable=Math.max(116,availableDp-18);
-        int car=Math.max(62,Math.min(preferredVehicle,Math.round(usable*.54f)));
-        int gauges=Math.max(54,Math.min(preferredGauge,usable-car));
-        car=Math.min(preferredVehicle,usable-gauges);
-        return new int[]{car,gauges};
+    /** Budget against the actual scroll viewport, preserving touch targets on small windows.
+     * At reduced sizes the secondary telemetry scrolls instead of shrinking the controls. */
+    static int minimalPanelHeightDp(int availableDp,float textScale){
+        float scale=!Float.isNaN(textScale)&&!Float.isInfinite(textScale)?Math.max(.9f,Math.min(1.2f,textScale)):1f;
+        int minimum=216+Math.round(Math.max(0f,scale-1f)*100);
+        return Math.max(minimum,Math.min(340,availableDp));
     }
     static String fold(String s) {
         if (s == null) return "";

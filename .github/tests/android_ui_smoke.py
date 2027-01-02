@@ -265,19 +265,28 @@ def inspector_vision():
 
 def launcher_navigation():
     launch(LAUNCHER, "LauncherActivity")
-    expect("VEHICORTEX")
-    expect("CAN offline", prefix=True)
+    expect("Vehicle status")
+    expect("Route guidance")
+    expect("Now playing")
     tree = dump()
-    car = find(tree, "Vehicle status schematic", prefix=True)
-    speed = find(tree, "Speed gauge")
-    rpm = find(tree, "Engine gauge")
-    require(car is not None and speed is not None and rpm is not None, "Dashboard graphics missing")
-    require(bounds(car)[3] <= bounds(speed)[1] and bounds(car)[3] <= bounds(rpm)[1], "Vehicle graphic must be above gauges")
-    require(all(bounds(node)[3] - bounds(node)[1] >= 32 for node in (car, speed, rpm)),
-            "Dashboard graphics are clipped or too short")
-    require(find(tree, "Speed") is not None and find(tree, "Engine RPM") is not None,
-            "Dashboard gauge labels must be visible without scrolling")
+    car = find(tree, "Vehicle status")
+    speed = find(tree, "Speed")
+    rpm = find(tree, "Engine RPM")
+    route = find(tree, "Route guidance")
+    media = find(tree, "Now playing")
+    require(all(n is not None for n in (car, speed, rpm, route, media)), "Primary cockpit content missing")
+    require(bounds(car)[3] <= bounds(speed)[1] and bounds(car)[3] <= bounds(rpm)[1], "Vehicle graphic must remain above compact readings")
+    require(bounds(car)[2] < bounds(route)[0] and bounds(car)[2] < bounds(media)[0], "Vehicle and infotainment must be in distinct columns")
+    require(bounds(car)[3] - bounds(car)[1] >= 32, "Vehicle illustration clipped")
+    require(find(tree, "VEHICORTEX") is None and find(tree, "Vehicortex Launcher") is None, "Home must not contain branding")
     require(find(tree, "Phone") is None and find(tree, "Favorite") is None, "Retired shortcuts remain visible")
+    require(find(tree, "Route data unavailable") is not None, "Unverified navigation must be unavailable")
+    require(find(tree, "No active source") is not None, "No fake media source on stock emulator")
+    for name in ("Previous", "Play or pause", "Next"):
+        node = find(tree, name)
+        require(node is not None and node.get("enabled") == "false", "Unsupported media control must be visible and disabled: " + name)
+    for name in ("Apps", "Navigation", "Media", "Radio", "Camera", "Assistant", "Inspector", "Settings"):
+        require(find(tree, name) is not None, "Dock item missing: " + name)
     expect("Outside")
     click("Trip A / B")
     expect("Vehicle Trip A / B")
@@ -293,7 +302,7 @@ def launcher_navigation():
     expect("Auto")
     back()
     click("Home")
-    expect("CAN offline", prefix=True)
+    expect("Vehicle status")
     click("Assistant")
     expect("Local assistant")
     click("Home")
@@ -313,12 +322,12 @@ def launcher_navigation():
     # The keyboard and activity are independent; Home is in the UI toolbar.
     if find(dump(), "Applications") is not None:
         click("Home")
-    expect("CAN offline", prefix=True)
+    expect("Vehicle status")
 
 
 def launcher_scenario():
     launch(LAUNCHER, "LauncherActivity")
-    expect("CAN offline", prefix=True)
+    expect("Vehicle status")
     click("Vehicle status")
     expect("Vehicle data")
     expect("Live signals: 0/41", prefix=True)
@@ -333,7 +342,7 @@ def launcher_scenario():
     click_scroll("Reset scenario")
     expect("DEMO • 0.0 /", prefix=True)
     click("Home")
-    expect("CAN offline", prefix=True)
+    expect("Vehicle status")
     require(find(dump(), "PARKED SCENARIO", prefix=True) is None, "Demo leaked onto live page")
 
 
@@ -341,6 +350,7 @@ def launcher_preferences():
     launch(LAUNCHER, "LauncherActivity")
     click("Settings")
     expect("Launcher settings")
+    expect("Vehicortex Launcher")
     click_scroll("Dashboard cards: 4")
     # Verify persistent two-card setting across relaunch, not just button toggling.
     shell("am", "force-stop", LAUNCHER)
@@ -353,7 +363,7 @@ def launcher_preferences():
     click_scroll("Dashboard cards: 4")
     click_scroll("Reset dashboard cards")
     click("Home")
-    expect("CAN offline", prefix=True)
+    expect("Vehicle status")
 
 
 def system_problem(expected_pid):
