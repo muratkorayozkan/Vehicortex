@@ -128,7 +128,7 @@ public class LauncherActivity extends Activity {
         if(!foreground)return;
         if(page==HOME&&prefs.getBoolean("idle_saver",false)&&SystemClock.elapsedRealtime()-lastInteraction>60000){page=SAVER;render();}
         else if(page!=SAVER&&light!=isLight()){render();}
-        if(page==CONFIG&&(renderedModelBusy!=(modelImport||CortexModel.installing())||renderedModelReady!=CortexModel.ready(this)))render();
+        if(page==CONFIG&&(renderedModelBusy!=(modelImport||CortexModel.installing())||renderedModelReady!=CortexModel.ready(LauncherActivity.this)))render();
         oem.poll();refreshLive();handler.postDelayed(this,1000);
     }};
     private final List<AppEntry> apps=new ArrayList<>();
