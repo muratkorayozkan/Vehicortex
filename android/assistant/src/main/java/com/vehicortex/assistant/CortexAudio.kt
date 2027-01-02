@@ -15,12 +15,11 @@ import kotlin.math.sqrt
 
 /** One audio worker, no service, network or audio persistence. All callbacks on the main thread. */
 class CortexAudio(context: Context, private val listener: Listener) {
-    enum class Mode { PANEL, WAKE }
-    enum class State { IDLE, STARTING, LISTENING, WAKE_READY, ERROR, FINISHED }
+    enum class Mode { PANEL }
+    enum class State { IDLE, STARTING, LISTENING, ERROR, FINISHED }
     interface Listener {
         fun onCortexState(state: State)
         fun onCortexLevel(level: Float)
-        fun onCortexWake()
         fun onCortexReleased()
         fun onCortexTranscript(text: String)
     }
@@ -45,10 +44,10 @@ class CortexAudio(context: Context, private val listener: Listener) {
     }
 
     private fun launch() {
-        val mode = requested ?: return
+        requested ?: return
         val id = generation
         listener.onCortexState(State.STARTING)
-        worker = Thread({ runCapture(id,mode) }, "cortex-audio").also { it.start() }
+        worker = Thread({ runCapture(id) }, "cortex-audio").also { it.start() }
     }
 
     private fun post(id: Long, action: () -> Unit) {
@@ -56,14 +55,13 @@ class CortexAudio(context: Context, private val listener: Listener) {
     }
 
     @SuppressLint("MissingPermission")
-    private fun runCapture(id: Long, mode: Mode) {
+    private fun runCapture(id: Long) {
         var model: Model? = null
         var recognition: Recognizer? = null
         var audio: AudioRecord? = null
-        var wake = false
         var failed = false
         try {
-            if (mode == Mode.WAKE || CortexModel.ready(app)) {
+            if (CortexModel.ready(app)) {
                 check(CortexModel.ready(app))
                 model = Model(CortexModel.directory(app).absolutePath)
                 recognition = Recognizer(model,16000f)
@@ -78,7 +76,7 @@ class CortexAudio(context: Context, private val listener: Listener) {
             check(input.state == AudioRecord.STATE_INITIALIZED && id == generation)
             input.startRecording()
             check(input.recordingState == AudioRecord.RECORDSTATE_RECORDING)
-            post(id) { listener.onCortexState(if (mode == Mode.PANEL) State.LISTENING else State.WAKE_READY) }
+            post(id) { listener.onCortexState(State.LISTENING) }
             val samples = ShortArray(1024)
             val deadline = SystemClock.elapsedRealtime() + 15000
             var stable = ""
@@ -91,11 +89,11 @@ class CortexAudio(context: Context, private val listener: Listener) {
                     post(id) { listener.onCortexTranscript(text) }
                 }
             }
-            while (id == generation && (mode != Mode.PANEL || SystemClock.elapsedRealtime() < deadline)) {
+            while (id == generation && SystemClock.elapsedRealtime() < deadline) {
                 val n = input.read(samples,0,samples.size)
                 if (id != generation) break
                 check(n > 0)
-                if (mode == Mode.PANEL) {
+                run {
                     var sum = 0.0
                     for (i in 0 until n) { val x = samples[i] / 32768.0; sum += x*x }
                     val level = (sqrt(sum/n)*5).coerceIn(0.0,1.0).toFloat()
@@ -112,12 +110,9 @@ class CortexAudio(context: Context, private val listener: Listener) {
                             publish(JSONObject(recognizer.partialResult).optString("partial"))
                         }
                     }
-                } else if (recognition?.acceptWaveForm(samples,n) == true) {
-                    val result = JSONObject(requireNotNull(recognition).result).optString("text")
-                    if (CortexPolicy.wakePhrase(result)) { wake = true; break }
                 }
             }
-            if (id == generation && mode == Mode.PANEL) recognition?.let {
+            if (id == generation) recognition?.let {
                 stable = CortexPolicy.transcript(stable, JSONObject(it.finalResult).optString("text"))
                 publish("")
             }
@@ -137,8 +132,7 @@ class CortexAudio(context: Context, private val listener: Listener) {
                 if (id == generation) {
                     requested = null
                     listener.onCortexLevel(0f)
-                    if (wake) listener.onCortexWake()
-                    else listener.onCortexState(if (failed) State.ERROR else State.FINISHED)
+                    listener.onCortexState(if (failed) State.ERROR else State.FINISHED)
                 } else if (requested != null) launch()
                 listener.onCortexReleased()
             }

@@ -1,16 +1,7 @@
 package com.vehicortex.assistant
 
-import java.text.Normalizer
-import java.util.Locale
-
-/** Independently testable activation policy. The recognizer supplies actual decoded words. */
+/** Independently testable activation policy. Wake readiness refers exclusively to a separate wake engine. */
 object CortexPolicy {
-    @JvmStatic fun wakePhrase(transcript: String?): Boolean {
-        val words = Normalizer.normalize(transcript.orEmpty().lowercase(Locale.ROOT), Normalizer.Form.NFD)
-            .replace(Regex("\\p{M}+"), "").replace(Regex("[^a-z0-9]+"), " ").trim()
-        return words == "hey cortex" || words == "hey korteks"
-    }
-
     @JvmStatic fun transcript(stable: String, partial: String): String =
         listOf(stable,partial).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ").take(360)
 
@@ -30,4 +21,22 @@ object CortexPolicy {
 
     @JvmStatic fun canActivateKey(enabled: Boolean, focused: Boolean, panelOpen: Boolean, blocked: Boolean): Boolean =
         enabled && focused && !panelOpen && !blocked
+}
+
+/** Only a matched, non-cancelled down/up pair can activate. Caller filters key codes and context. */
+class VoiceKeyPress {
+    private var down: Int? = null
+    fun press(key: Int, repeat: Int): Boolean {
+        if (repeat == 0) {
+            if (down != null && down != key) { clear(); return false }
+            down = key
+        }
+        return down == key
+    }
+    fun release(key: Int, canceled: Boolean): Boolean {
+        val accepted = down == key && !canceled
+        clear()
+        return accepted
+    }
+    fun clear() { down = null }
 }

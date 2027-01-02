@@ -130,12 +130,12 @@ The Launcher owns the user interface and permissions. New Kotlin Android code re
 | --- | --- | --- |
 | 0.12.0-dev | Kotlin module, Cortex voice panel, real microphone meter, local Hey Cortex activation and Android voice-key activation | API 29/31 build, Kotlin tests, UI smoke, permission/cancel/focus/reverse/call tests, official Turkish Vosk model import and parked microphone/steering test |
 | 0.13.0-dev | Turkish STT preview, user-triggered model download, voice-key default, vehicle color, lightweight GPS navigation card | Host checks, Android CI, model download/import, transcription and foreground GPS lifecycle validation |
-| Next assistant increment | TTS and bounded local command routing; coroutine/StateFlow evaluation | Source-aware vehicle queries, media/app controls, no vehicle actuation, clear offline/error status |
-| 0.14.0-dev | Optional cloud voice dialogue and explicit tool calls | No embedded API secrets; consent, secure token service, stop/cancel and usage controls |
-| 0.15.0-dev | Dedicated offline wake-word/voice DSP evaluation, extended vehicle context, native performance measurement | Measured CPU/RAM/latency and false accepts/rejects on K2401; microphone coexistence with ZLink |
+| 0.14.0-dev | Asynchronous district/city naming, memory cache, independent TensorFlow Lite wake foundation; manual/voice steering key priority and Vosk wake removed | Host and Android CI, fallback states, idle microphone release, physical Hiworld mapping pending |
+| Next assistant increment | Train and validate a dedicated wake model; streaming windowing and debounce; benchmark on K2401 | Measured CPU/RAM/latency and false accepts/rejects; microphone coexistence with ZLink |
+| Later | TTS, bounded local command routing, coroutine/StateFlow evaluation and optional cloud dialogue | Source-aware vehicle queries, media/app controls, no vehicle actuation, consent, no embedded API secrets, stop/cancel and usage controls |
 | 0.16.0-dev | Maintenance context and optional proactive announcements | Local-data consent and verified telemetry; no fabricated diagnostics or distracting interactions |
 
-### 0.12.0-dev implementation status
+### 0.12.0-dev implementation status (historical; wake replaced in 0.14.0-dev)
 
 - Native Android Views remain in Launcher; Kotlin owns the audio worker, wake policy, waveform and model import. No third APK.
 - Hey Cortex defaults to enabled, but starts only after microphone permission, a valid local model and foreground Home focus. It pauses during known reverse/call events, loss of focus and reported CarPlay/Android Auto connection. Manual listening is a 15-second microphone test; it does not execute commands.
@@ -147,3 +147,9 @@ The Launcher owns the user interface and permissions. New Kotlin Android code re
 - Implemented photo body-panel tinting in the original studio geometry, default-on Android voice key (saved opt-out preserved), explicit official HTTPS Vosk download and bounded offline panel transcript.
 - Added lightweight GPS position and motion-derived cardinal direction with stale/uncertain/mock fixes rejected; reported projection connection is separate from route guidance. No map SDK, map tiles, geocoding or location persistence.
 - Android build/lint, Kotlin tests, landscape screenshot inspection, download/native recognition, GPS and real ZLink/Hiworld coexistence remain verification gates. TTS and command routing are deferred to the next increment.
+
+### 0.14.0-dev source candidate
+
+- Implemented Android Geocoder on a single background worker, bounded district/city cache, rounded coordinates, coarse marker, separate naming toggle and honest unavailable state. No raw coordinates on Home and no map SDK.
+- Added independent TensorFlow Lite CPU classifier contract, no model asset or training. Vosk is panel-only; steering/manual activation prioritized and no Home microphone capture. Real OEM key mapping remains pending.
+- Android CI, on-device geocoder/provider availability, APK ABI compatibility, idle/active resource measurements and parked head-unit steering/media/audio coexistence tests remain open. Future training and threshold calibration, TTS and command execution are separate tasks.

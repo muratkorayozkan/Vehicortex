@@ -56,7 +56,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build/policy-tests
-          javac --release 17 -d build/policy-tests ../core/src/main/java/com/vehicortex/vehicle/*.java src/main/java/com/vehicortex/launcher/{LauncherPolicy,TripAccumulator,TripSummary,LauncherStrings}.java tests/LauncherPolicyTest.java
+          javac --release 17 -d build/policy-tests ../core/src/main/java/com/vehicortex/vehicle/*.java src/main/java/com/vehicortex/launcher/{LauncherPolicy,TripAccumulator,TripSummary,LauncherStrings,NavigationPlaceCache}.java tests/LauncherPolicyTest.java
           java -cp build/policy-tests com.vehicortex.launcher.LauncherPolicyTest | tee "$RUNNER_TEMP/launcher-tests.txt"
       - name: Build and lint
         working-directory: android

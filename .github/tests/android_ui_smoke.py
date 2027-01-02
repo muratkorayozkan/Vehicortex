@@ -340,7 +340,7 @@ def launcher_navigation():
     click("Assistant")
     expect("Cortex")
     expect("Ready to listen")
-    expect("Microphone permission required · Hey Cortex follows settings")
+    expect("Microphone permission required · manual or steering activation")
     microphone = expect("Enable microphone")
     cancel = expect("Cancel")
     require(microphone.get("enabled") != "false" and cancel.get("enabled") != "false",
@@ -377,6 +377,9 @@ def launcher_navigation():
         expect("Navigation location off")
         click_scroll("Navigation location: Off")
         expect("Navigation location: On")
+        click_scroll("Location names: On")
+        click_scroll("Location names: Off")
+        expect("Location names: On")
     finally:
         shell("pm", "revoke", LAUNCHER, "android.permission.ACCESS_COARSE_LOCATION")
 
@@ -434,10 +437,12 @@ def launcher_preferences():
     require(find(dump(), "Import Turkish voice model") is None, "Duplicate model action visible")
     click("Home")
     expect("Vehicle status")
-    expect("Hey Cortex setup")
+    expect("Hey Cortex model pending")
     # Disposable emulator only. Without host audio, a genuine unavailable state is valid.
     shell("pm", "grant", LAUNCHER, "android.permission.RECORD_AUDIO")
     try:
+        expect("Hey Cortex model pending")
+        expect("Vehicle status")
         click("Assistant")
         deadline = time.monotonic() + 15
         while True:
@@ -448,7 +453,7 @@ def launcher_preferences():
             time.sleep(0.3)
         click("Cancel")
         expect("Vehicle status")
-        expect("Hey Cortex setup")
+        expect("Hey Cortex model pending")
     finally:
         shell("pm", "revoke", LAUNCHER, "android.permission.RECORD_AUDIO")
 

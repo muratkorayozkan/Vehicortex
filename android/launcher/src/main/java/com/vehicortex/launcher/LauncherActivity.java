@@ -5,6 +5,8 @@ import com.vehicortex.assistant.CortexAudio;
 import com.vehicortex.assistant.CortexPolicy;
 import com.vehicortex.assistant.CortexModel;
 import com.vehicortex.assistant.CortexWave;
+import com.vehicortex.assistant.WakeWordEngine;
+import com.vehicortex.assistant.VoiceKeyPress;
 import com.vehicortex.vehicle.ProjectionState;
 import com.vehicortex.projection.ZlinkObserver;
 import com.vehicortex.vehicle.OemDiscovery;
@@ -74,9 +76,10 @@ public class LauncherActivity extends Activity {
     private final VehicleState live=new VehicleState(), demo=VehicleState.demo();
     private NwdTelemetry oem;
     private CortexAudio cortex;
+    private final WakeWordEngine wakeEngine=WakeWordEngine.unavailable();
     private CortexAudio.State cortexState=CortexAudio.State.IDLE;
-    private boolean cortexArmed,cortexPermissionPending,modelImport,wakeFailed,voiceKeyDown;
-    private int voiceKeyCode;
+    private boolean cortexArmed,cortexPermissionPending,modelImport;
+    private final VoiceKeyPress voiceKey=new VoiceKeyPress();
     private CortexWave cortexWave;
     private TextView cortexTitle,cortexHint,homeCortex,cortexKeyCandidate,cortexTranscriptView,modelProgress;
     private String cortexTranscript="";
@@ -114,6 +117,7 @@ public class LauncherActivity extends Activity {
     private TripAccumulator trip;
     private long tripStarted;
     private LauncherPolicy.NavigationPosition navSatellite,navNetwork;
+    private NavigationPlaceResolver places;
     private TextView navHeading,navPosition,navSource;
     private MediaController controller;
     private AppWidgetHost widgetHost;
@@ -160,17 +164,16 @@ public class LauncherActivity extends Activity {
         if(state!=null){page=state.getInt("page",HOME);query=state.getString("query","");}
         if(page<HOME||page>OEM_TRIPS||page==PREVIEW||page==SAVER||page==SCENARIO||page==ASSISTANT)page=HOME;
         oem=new NwdTelemetry(this,live);
+        places=new NavigationPlaceResolver(this,()->{if(foreground)refreshNavigation();});
         cortex=new CortexAudio(this,new CortexAudio.Listener(){
             @Override public void onCortexState(CortexAudio.State state){
                 cortexState=state;
                 if(state==CortexAudio.State.ERROR||state==CortexAudio.State.FINISHED){
                     if(page==ASSISTANT)cortexArmed=false;
-                    else wakeFailed=true;
                 }
                 updateCortexPanel();updateWakeStatus();
             }
             @Override public void onCortexLevel(float level){if(cortexWave!=null&&page==ASSISTANT)cortexWave.setLevel(level);}
-            @Override public void onCortexWake(){if(foreground&&hasWindowFocus()&&page==HOME&&wakeEnabled()&&!cortexBlocked())activateCortex();}
             @Override public void onCortexReleased(){}
             @Override public void onCortexTranscript(String text){
                 if(foreground&&page==ASSISTANT&&cortexArmed){cortexTranscript=text;updateCortexPanel();}
@@ -190,16 +193,16 @@ public class LauncherActivity extends Activity {
             oem.resume(prefs.getBoolean("oem_read",true));if(prefs.getBoolean("projection_read",true))projection.start();reloadApps();render();startGps();handler.removeCallbacks(tick);handler.post(tick);}
     }
     @Override protected void onPause(){
-        foreground=false;cortexTranscript="";voiceKeyDown=false;if(!cortexPermissionPending)cortexArmed=false;cortexState=CortexAudio.State.IDLE;cortex.request(null);oem.pause();stopScenario();handler.removeCallbacks(tick);stopGps();finishTrip();
+        foreground=false;cortexTranscript="";voiceKey.clear();if(!cortexPermissionPending)cortexArmed=false;cortexState=CortexAudio.State.IDLE;cortex.request(null);oem.pause();stopScenario();handler.removeCallbacks(tick);stopGps();finishTrip();
         live.clear();demo.clear();if(page==PREVIEW||page==SAVER||page==SCENARIO)page=HOME;
         try{widgetHost.stopListening();}catch(RuntimeException ignored){}
         super.onPause();
     }
     @Override public void onUserInteraction(){super.onUserInteraction();lastInteraction=SystemClock.elapsedRealtime();}
-    @Override protected void onDestroy(){cortex.request(null);stopScenario();handler.removeCallbacks(tick);stopGps();oem.stop();projection.stop();super.onDestroy();
+    @Override protected void onDestroy(){cortex.request(null);wakeEngine.close();places.close();stopScenario();handler.removeCallbacks(tick);stopGps();oem.stop();projection.stop();super.onDestroy();
     }
     @Override protected void onNewIntent(Intent intent){
-        super.onNewIntent(intent);setIntent(intent);cortexTranscript="";cortexArmed=false;cortex.request(null);stopScenario();demo.clear();page=HOME;query="";reloadApps();render();
+        super.onNewIntent(intent);setIntent(intent);voiceKey.clear();cortexTranscript="";cortexArmed=false;cortex.request(null);stopScenario();demo.clear();page=HOME;query="";reloadApps();render();
     }
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);state.putInt("page",page);state.putString("query",query);state.putInt("pendingWidget",pendingWidget);
@@ -223,20 +226,18 @@ public class LauncherActivity extends Activity {
     private void reconcileCortex(){
         if(!ready||cortex==null)return;
         boolean blocked=cortexBlocked();
+        if(blocked)voiceKey.clear();
         boolean allowed=CortexPolicy.canCapture(foreground,hasWindowFocus(),blocked,microphoneGranted());
         if(blocked&&page==ASSISTANT){cortexTranscript="";cortexArmed=false;cortexState=CortexAudio.State.IDLE;updateCortexPanel();}
         if(!allowed||modelImport||CortexModel.installing()){cortex.request(null);if(!microphoneGranted())updateCortexPanel();updateWakeStatus();return;}
         if(page==ASSISTANT&&cortexArmed)cortex.request(CortexAudio.Mode.PANEL);
-        else if(!wakeFailed&&CortexPolicy.canWake(page==HOME,wakeEnabled(),CortexModel.ready(this))
-                &&projection.state().connection(SystemClock.elapsedRealtime())!=ProjectionState.Connection.CONNECTED)
-            cortex.request(CortexAudio.Mode.WAKE);
-        else cortex.request(null);
+        else cortex.request(null); // No continuous microphone capture without a trained wake model.
         updateWakeStatus();
     }
     private void activateCortex(){
         if(page==ASSISTANT)return;
         if(!foreground||cortexBlocked()){toast("Cortex paused for vehicle or call");return;}
-        cortexTranscript="";cortexArmed=microphoneGranted();cortexState=CortexAudio.State.IDLE;navigate(ASSISTANT);
+        voiceKey.clear();cortexTranscript="";cortexArmed=microphoneGranted();cortexState=CortexAudio.State.IDLE;navigate(ASSISTANT);
     }
     private void startCortexPanel(){
         if(cortexBlocked()){updateCortexPanel();return;}
@@ -266,7 +267,7 @@ public class LauncherActivity extends Activity {
         String title="Ready to listen",hint=CortexModel.ready(this)?"Offline speech recognition · no commands executed":"Microphone test only · commands coming later";
         boolean available=true;
         if(cortexBlocked()){title="Cortex paused";hint="Cortex paused for vehicle or call";available=false;}
-        else if(!microphoneGranted()){title="Ready to listen";hint="Microphone permission required · Hey Cortex follows settings";}
+        else if(!microphoneGranted()){title="Ready to listen";hint="Microphone permission required · manual or steering activation";}
         else if(cortexState==CortexAudio.State.LISTENING&&cortexArmed){title="Listening…";available=false;}
         else if(cortexState==CortexAudio.State.STARTING&&cortexArmed){title="Starting microphone…";available=false;}
         else if(cortexState==CortexAudio.State.ERROR){title="Microphone unavailable";hint="Try again when the microphone is free";}
@@ -283,21 +284,16 @@ public class LauncherActivity extends Activity {
         if(homeCortex==null)return;
         boolean enabled=wakeEnabled();
         homeCortex.setVisibility(enabled?View.VISIBLE:View.GONE);
-        String status="Hey Cortex";
-        if(!CortexModel.ready(this)||!microphoneGranted())status="Hey Cortex setup";
-        else if(cortexBlocked()||projection.state().connection(SystemClock.elapsedRealtime())==ProjectionState.Connection.CONNECTED)status="Hey Cortex paused";
-        else if(wakeFailed)status="Hey Cortex unavailable";
-        else if(cortex.mode()==CortexAudio.Mode.WAKE&&cortexState==CortexAudio.State.WAKE_READY)status="Hey Cortex •";
-        else status="Hey Cortex ready";
-        updateText(homeCortex,tr(status));homeCortex.setTextColor(status.endsWith("•")?ACCENT:MUTED);
+        String status=wakeEngine.getReady()?"Hey Cortex unavailable":"Hey Cortex model pending";
+        updateText(homeCortex,tr(status));homeCortex.setTextColor(MUTED);
     }
     private void renderCortexSettings(LinearLayout body){
         renderedModelBusy=modelImport||CortexModel.installing();renderedModelReady=CortexModel.ready(this);
         addFull(body,text("Cortex",15,TEXT,true),-2);
         addFull(body,button("Hey Cortex: "+tr(wakeEnabled()?"On":"Off"),v->{
-            prefs.edit().putBoolean("cortex_wake",!wakeEnabled()).apply();wakeFailed=false;render();reconcileCortex();
+            prefs.edit().putBoolean("cortex_wake",!wakeEnabled()).apply();render();reconcileCortex();
         }),-2);
-        addFull(body,text("Wake word works locally while Home is visible",12,MUTED,false),-2);
+        addFull(body,text("Wake model pending · use steering key or Assistant",12,MUTED,false),-2);
         addFull(body,button(tr("Voice steering key")+": "+tr(prefs.getBoolean("cortex_key",true)?"On":"Off"),v->{
             prefs.edit().putBoolean("cortex_key",!prefs.getBoolean("cortex_key",true)).apply();render();
         }),-2);
@@ -309,7 +305,7 @@ public class LauncherActivity extends Activity {
             if(modelImport||CortexModel.installing()||cortex.busy()){toast("Microphone busy");return;}
             if(CortexModel.ready(this)){
                 new AlertDialog.Builder(this).setTitle(tr("Remove voice model")).setPositiveButton(tr("Remove"),(d,w)->{
-                    if(!cortex.busy()&&CortexModel.remove(this)){wakeFailed=false;render();}
+                    if(!cortex.busy()&&CortexModel.remove(this)){render();}
                 }).setNegativeButton(tr("Cancel"),null).show();
             }else{
                 new AlertDialog.Builder(this).setTitle(tr("Download Turkish voice model"))
@@ -343,7 +339,7 @@ public class LauncherActivity extends Activity {
                 installed=true;
             }catch(Exception|LinkageError ignored){}
             final boolean ok=installed;
-            handler.post(()->{modelImport=false;wakeFailed=false;
+            handler.post(()->{modelImport=false;
                 if(isDestroyed())return;
                 toast(ok?"Voice model installed":"Voice model import failed");
                 if(foreground){render();reconcileCortex();}
@@ -353,7 +349,7 @@ public class LauncherActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
         if(!ready)return;
-        if(!focused){voiceKeyDown=false;cortexTranscript="";
+        if(!focused){voiceKey.clear();cortexTranscript="";
             if(!cortexPermissionPending){cortexArmed=false;if(page==ASSISTANT)cortexState=CortexAudio.State.IDLE;}
             cortex.request(null);updateCortexPanel();}
         else reconcileCortex();
@@ -363,14 +359,13 @@ public class LauncherActivity extends Activity {
         if(key!=android.view.KeyEvent.KEYCODE_VOICE_ASSIST&&key!=android.view.KeyEvent.KEYCODE_ASSIST)
             return super.dispatchKeyEvent(event);
         if(!ready||!CortexPolicy.canActivateKey(prefs.getBoolean("cortex_key",true),foreground&&hasWindowFocus(),page==ASSISTANT,cortexBlocked())){
-            voiceKeyDown=false;return super.dispatchKeyEvent(event);
+            voiceKey.clear();return super.dispatchKeyEvent(event);
         }
         if(event.getAction()==android.view.KeyEvent.ACTION_DOWN){
-            if(event.getRepeatCount()==0){voiceKeyDown=true;voiceKeyCode=key;}
-            return voiceKeyDown||super.dispatchKeyEvent(event);
+            return voiceKey.press(key,event.getRepeatCount())||super.dispatchKeyEvent(event);
         }
         if(event.getAction()==android.view.KeyEvent.ACTION_UP){
-            boolean accepted=voiceKeyDown&&voiceKeyCode==key&&!event.isCanceled();voiceKeyDown=false;
+            boolean accepted=voiceKey.release(key,event.isCanceled());
             if(accepted){activateCortex();return true;}
         }
         return super.dispatchKeyEvent(event);
@@ -582,22 +577,25 @@ public class LauncherActivity extends Activity {
     }
     private boolean navGpsActive(){return prefs.getBoolean("navigation_gps",true)&&(page==HOME||page==NAVIGATION);}
     private void refreshNavigation(){
-        if(navHeading==null)return;
+        if(navHeading==null){places.clear();return;}
         long now=SystemClock.elapsedRealtime();
-        LauncherPolicy.NavigationPosition fix=navGpsActive()&&navLocationGranted()?
+        LauncherPolicy.NavigationPosition fix=foreground&&navGpsActive()&&navLocationGranted()?
             LauncherPolicy.bestNavigationPosition(now,gpsGranted()?navSatellite:null,navNetwork):null;
         int direction=fix==null?-1:fix.direction(now);
         updateText(navHeading,direction>=0?tr(LauncherPolicy.cardinal(direction)):"—");
         updateDescription(navHeading,tr("GPS direction")+(direction>=0?" "+direction+"°":" —"));
         String status=!navGpsActive()?"Navigation location off":!navLocationGranted()?"Enable location":
                 !(gpsProviderEnabled||networkProviderEnabled)?"Location provider unavailable":"Waiting for location";
+        boolean namesEnabled=prefs.getBoolean("navigation_place_names",true);
+        places.observe(namesEnabled?fix:null,turkish?Locale.forLanguageTag("tr-TR"):Locale.ENGLISH,now);
         if(fix==null){updateText(navPosition,tr(status));updateDescription(navPosition,tr(status));}
         else{
-            // Coarser coordinates for network estimates; no geocoder or network requests from the app.
-            boolean precise=fix.satellite&&fix.accuracy<=150;
-            String position=precise?String.format(Locale.ROOT,"GPS · %.3f°, %.3f°",fix.latitude,fix.longitude):"≈ "+tr("Network")+" · "+String.format(Locale.ROOT,"%.2f°, %.2f°",fix.latitude,fix.longitude);
+            String label=places.label(now);
+            String position=!namesEnabled?tr("Location names off"):label!=null?label:
+                    tr(places.resolving(now)?"Resolving location…":"Location name unavailable");
+            if(label!=null&&!fix.satellite)position="≈ "+position;
             updateText(navPosition,position);
-            updateDescription(navPosition,tr(precise?"GPS position":"Approximate network position")+" · "+position+" · ±"+Math.round(fix.accuracy)+" m");
+            updateDescription(navPosition,tr(fix.satellite?"GPS position":"Approximate network position")+" · "+position);
         }
         ProjectionState state=projection.state();
         boolean carplay=state.mode(now)==ProjectionState.Mode.CARPLAY_WIRED||state.mode(now)==ProjectionState.Mode.CARPLAY_WIRELESS;
@@ -609,7 +607,7 @@ public class LauncherActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},NAV_GPS_PERMISSION);
         }else{
             prefs.edit().putBoolean("navigation_gps",!prefs.getBoolean("navigation_gps",true)).apply();
-            navSatellite=navNetwork=null;render();
+            navSatellite=navNetwork=null;places.clear();render();
         }
     }
     private LinearLayout renderHomeMedia(){
@@ -645,6 +643,11 @@ public class LauncherActivity extends Activity {
         nav.addView(button("Open navigation",v->openSlot(0)));
         nav.addView(renderHomeNavigation());
         nav.addView(button(!navLocationGranted()?"Enable location":tr("Navigation location")+": "+tr(prefs.getBoolean("navigation_gps",true)?"On":"Off"),v->toggleNavGps()));
+        nav.addView(button(tr("Location names")+": "+tr(prefs.getBoolean("navigation_place_names",true)?"On":"Off"),v->{
+            prefs.edit().putBoolean("navigation_place_names",!prefs.getBoolean("navigation_place_names",true)).apply();
+            places.clear();render();
+        }));
+        nav.addView(text("Location names use the device geocoding service with rounded coordinates.",11,MUTED,false));
         if(projection.installed())addProjection(nav);
         LinearLayout destinations=row();
         String[] destinationLabels={"Home destination","Work destination","Other destination"};
@@ -982,7 +985,7 @@ public class LauncherActivity extends Activity {
         if(!foreground){stopGps();return;}
         boolean nav=navGpsActive()&&navLocationGranted();
         boolean wantGps=gpsGranted()&&(prefs.getBoolean("gps",false)||trip!=null||nav);
-        if(!nav){navSatellite=navNetwork=null;}
+        if(!nav){navSatellite=navNetwork=null;places.clear();}
         if(!gpsGranted())navSatellite=null;
         LocationManager lm=(LocationManager)getSystemService(LOCATION_SERVICE);
         if(lm==null){stopGps();return;}
@@ -1018,6 +1021,7 @@ public class LauncherActivity extends Activity {
         try{return lm.isProviderEnabled(provider);}catch(RuntimeException ignored){return false;}
     }
     private void stopGps(){
+        places.clear();
         navSatellite=navNetwork=null;gpsProviderEnabled=networkProviderEnabled=false;
         if(!gpsListening&&!networkListening)return;
         LocationManager lm=(LocationManager)getSystemService(LOCATION_SERVICE);

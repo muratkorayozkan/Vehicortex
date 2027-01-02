@@ -27,7 +27,7 @@ Standalone, user-selectable Android launcher designed for widescreen vehicle dis
 - Minimal Cockpit with a two-column multimedia layout, compact digital speed/RPM, dynamic Fiat Egea illustration with silver, blue and graphite body colors, navigation shortcuts and now-playing card. Outside temperature, Trip A/B and configurable secondary metrics remain available. Home is unbranded; the Launcher name appears in Settings.
 - Typed model for 41 vehicle signals, including engine, fuel, temperatures, battery, steering, reversing, lighting, openings, tyres, parking data and independent OEM Trip A/B fields. Unavailable or stale readings remain unknown, with source and availability diagnostics.
 - Isolated parked visual demonstration and shared synthetic scenario playback of headlights, indicators, brake/reverse lamps, doors and trunk. Passive live status is intended to update during travel once the signals are verified; no vehicle control commands are implemented.
-- Optional, explicitly labeled GPS speed and foreground-only journey summaries stored locally. The lightweight navigation card shows fresh satellite or explicitly labeled approximate network position, with satellite priority and motion-derived cardinal direction when available. Network fixes do not supply vehicle speed or bearing; no map engine or route service.
+- Optional, explicitly labeled GPS speed and foreground-only journey summaries stored locally. The 0.14.0-dev source candidate displays district/city names instead of coordinates, using asynchronous device geocoding and a bounded foreground cache. Approximate network names are marked; network fixes do not supply vehicle speed or bearing. No map engine or route service.
 - Compatible Android media session metadata, album art, playback controls, preferred media-source selection and media volume. Development source labels candidate OEM radio sessions and uses supplied display metadata.
 - Experimental read-only ZLink CarPlay / Android Auto connection, mode, audio and call event observation with expiration, optional diagnostics and shortcuts. CarPlay connection status is shown separately from GPS direction. Track, navigation maneuver and ETA metadata remain unverified.
 - Wi-Fi/network, Bluetooth and GPS status; light, dark and time-based automatic themes.
@@ -40,9 +40,9 @@ Raw CAN/OBD/MCU live telemetry and direct camera integration are not yet establi
 ### Cortex Assistant
 
 - Focused listening screen with real microphone-level feedback, pinned microphone/cancel controls and local speech transcription when the model is installed.
-- **Hey Cortex** and dedicated Android voice-key activation are enabled by default, subject to saved user settings. Wake recognition requires microphone permission and an installed model; a delivered Android voice key can open the listening/permission panel. Actual OEM steering-key delivery is not verified.
+- **Dedicated Android voice-key activation** is enabled by default, subject to saved user settings, and can open the listening/permission panel alongside manual Assistant activation. Actual OEM steering-key delivery is not verified. In the 0.14.0-dev source candidate, the Hey Cortex preference remains enabled by default but model-pending; a separate TensorFlow Lite wake foundation is not activated until model training and validation.
 - In Launcher Settings → Cortex, use the single Turkish voice model action to download the official Vosk model or select a local ZIP in the same dialog. The action becomes Remove after installation.
-- Speech recognition runs offline after model installation. Transcripts are bounded in memory and are not saved or uploaded. Wake listening is limited to visible Home and paused during reported projection, calls or reversing.
+- Speech recognition runs offline after model installation. Transcripts are bounded in memory and are not saved or uploaded. Vosk is panel-only in 0.14.0-dev; continuous Home microphone capture is disabled. No trained wake model is included.
 - Next: local command routing, text-to-speech and real head-unit microphone/CarPlay coexistence tests. No vehicle control or cloud dialogue is implemented.
 
 [Cortex setup and technical guide](android/assistant/README.md)
@@ -134,6 +134,7 @@ Arrows show code dependencies and feature relationships, not runtime communicati
 <details>
 <summary>View development release history</summary>
 
+- Launcher **v0.14.0-dev (source candidate)**: asynchronous district/city names, bounded cache, independent TensorFlow Lite wake foundation without a trained model, Vosk panel-only, manual/dedicated voice-key priority. [Development notes](docs/releases/launcher/0.14.0-dev.md). Host checks passed; APK publication and Android CI pending.
 - Launcher **v0.13.1-dev**: simplified Turkish voice model setup, foreground satellite/network position fallback, bounded last-known fixes and separate navigation versus speed/trip accuracy gates. [Release notes](docs/releases/launcher/0.13.1-dev.md) · [Android emulator CI passed](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53323530197); physical validation and APK publication verification pending.
 
 - Launcher **v0.13.0-dev**: live studio body-color selection, default-enabled dedicated Android voice key, user-initiated official Turkish Vosk download and offline transcript, lightweight foreground GPS direction/position and separate projection connection status. [Development notes](docs/releases/launcher/0.13.0-dev.md). [Published APK and checksum](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.13.0-dev-53318940247-1) · [Android CI passed](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53318940247); physical verification remains pending.
@@ -169,6 +170,7 @@ Launcher v0.13.0-dev and Inspector v0.15.0-dev passed the previous 1024 × 600 l
 
 | Component | Automated checks | Android build & lint | Physical head-unit validation |
 | --- | --- | --- | --- |
+| Launcher v0.14.0-dev (candidate) | 217 policy checks; 12 Python harness checks | Pending CI | Pending |
 | Launcher v0.13.1-dev | 194 policy checks; 12 Python harness checks; API 29/31 emulator CI passed | Release build/lint not independently verified | Pending |
 | Launcher v0.13.0-dev | 179 policy checks; Kotlin tests; API 29/31 UI passed | Passed | Pending |
 | Launcher v0.10.0-dev | 159 passed | Passed | Partial |
@@ -230,7 +232,7 @@ Initial target: 2017 Fiat Egea, aftermarket K2401/NWD Allwinner head unit, repor
 
 ## Privacy and safety
 
-This repository is public. Do not commit vehicle captures, vendor APKs, configuration exports, camera images, signing keys or secrets. Launcher GPS journeys are optional and foreground-only; summaries store no raw coordinates. Media authorization is optional and notification contents are not stored or exported. Navigation coordinates are shown only from bounded, permitted foreground satellite or explicitly labeled approximate network fixes and are not persisted. Cortex requires microphone permission; speech stays on-device and transcripts are cleared on exit or focus loss. Model download requires an explicit user action.
+This repository is public. Do not commit vehicle captures, vendor APKs, configuration exports, camera images, signing keys or secrets. Launcher GPS journeys are optional and foreground-only; summaries store no raw coordinates. Media authorization is optional and notification contents are not stored or exported. The 0.14.0-dev navigation card uses the Android geocoding provider with rounded foreground coordinates, an optional naming switch and a memory-only cache; raw coordinates are not displayed or persisted. Cortex requires microphone permission; speech stays on-device and transcripts are cleared on exit or focus loss. Model download requires an explicit user action.
 
 Historical camera imagery is not a live view. Unknown and stale data must remain distinguishable, and demo state must never be presented as actual vehicle data. Preserve the OEM rear-camera display and factory HOME recovery path. Initial vehicle integration is read-only; no vehicle actuation, firmware modification or safety certification is implied. Do not rely on Vehicortex as a substitute for the instrument cluster or direct observation.
 
