@@ -2,11 +2,11 @@
 
 ![Vehicortex — automotive intelligence platform](assets/brand/vehicortex-cover.svg)
 
-![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-lightgrey) ![Status](https://img.shields.io/badge/status-R%26D-blue) ![Target](https://img.shields.io/badge/target-Android-3DDC84) ![Inspector](https://img.shields.io/badge/Inspector-v0.15.0--dev-5C3EE8) ![Launcher](https://img.shields.io/badge/Launcher-v0.11.0--dev-087E8B)
+![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-lightgrey) ![Status](https://img.shields.io/badge/status-R%26D-blue) ![Target](https://img.shields.io/badge/target-Android-3DDC84) ![Inspector](https://img.shields.io/badge/Inspector-v0.15.0--dev-5C3EE8) ![Launcher](https://img.shields.io/badge/Launcher-v0.13.0--dev-087E8B)
 
 **The intelligence behind your vehicle.**
 
-Vehicortex is an automotive intelligence platform in development for aftermarket Android head units. It brings together a configurable digital cockpit, vehicle diagnostics and connectivity, experimental computer vision, and future local assistance.
+Vehicortex is an automotive intelligence platform in development for aftermarket Android head units. It brings together a configurable digital cockpit, vehicle diagnostics and connectivity, experimental computer vision, and an experimental offline voice assistant.
 
 ## Project overview
 
@@ -16,9 +16,9 @@ One repository, one main branch, two independently installable Android applicati
 | --- | --- | --- |
 | **Vehicortex Platform** | Shared vehicle data, diagnostics, vision and integration architecture | Active R&D |
 | **Vehicortex Inspector** | Hardware discovery, diagnostics and vision research laboratory | [v0.15.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.15.0-dev-53127861423-1) |
-| **Vehicortex Launcher** | Vehicle-oriented Android home screen and digital cockpit | [v0.11.0-dev source](docs/releases/launcher/0.11.0-dev.md) |
+| **Vehicortex Launcher** | Vehicle-oriented Android home screen and digital cockpit | [v0.13.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.13.0-dev-53318940247-1) |
 
-The **Cortex Assistant** is an additional capability under development in the Launcher (the Inspector menu remains a placeholder). It is part of the Launcher, with no third APK.
+The **Cortex Assistant** is integrated into the Launcher via a Kotlin library. The Inspector assistant menu remains a placeholder; Cortex is not a third APK.
 
 ## Vehicortex Inspector
 
@@ -38,18 +38,28 @@ Development and diagnostic laboratory for exploring hardware, validating vehicle
 
 Standalone, user-selectable Android launcher designed for widescreen vehicle displays, with a responsive layout targeting 1024 × 600.
 
-- Minimal Cockpit with a two-column multimedia layout, compact digital speed/RPM, dynamic silver Fiat Egea illustration, navigation shortcuts and now-playing card. Outside temperature, Trip A/B and configurable secondary metrics remain available. Home is unbranded; the Launcher name appears in Settings.
+- Minimal Cockpit with a two-column multimedia layout, compact digital speed/RPM, dynamic Fiat Egea illustration with silver, blue and graphite body colors, navigation shortcuts and now-playing card. Outside temperature, Trip A/B and configurable secondary metrics remain available. Home is unbranded; the Launcher name appears in Settings.
 - Typed model for 41 vehicle signals, including engine, fuel, temperatures, battery, steering, reversing, lighting, openings, tyres, parking data and independent OEM Trip A/B fields. Unavailable or stale readings remain unknown, with source and availability diagnostics.
 - Isolated parked visual demonstration and shared synthetic scenario playback of headlights, indicators, brake/reverse lamps, doors and trunk. Passive live status is intended to update during travel once the signals are verified; no vehicle control commands are implemented.
-- Optional, explicitly labeled GPS speed and foreground-only journey summaries stored locally.
+- Optional, explicitly labeled GPS speed and foreground-only journey summaries stored locally. The lightweight navigation card shows fresh GPS position and motion-derived cardinal direction when available, without a map engine or route service.
 - Compatible Android media session metadata, album art, playback controls, preferred media-source selection and media volume. Development source labels candidate OEM radio sessions and uses supplied display metadata.
-- Experimental read-only ZLink CarPlay / Android Auto connection, mode, audio and call event observation with expiration, optional diagnostics and shortcuts. Track and navigation metadata remain unverified; decorative street texture is not live guidance.
+- Experimental read-only ZLink CarPlay / Android Auto connection, mode, audio and call event observation with expiration, optional diagnostics and shortcuts. CarPlay connection status is shown separately from GPS direction. Track, navigation maneuver and ETA metadata remain unverified.
 - Wi-Fi/network, Bluetooth and GPS status; light, dark and time-based automatic themes.
 - Eight-icon bottom dock (Apps, Navigation, Media, Radio, Camera, Assistant, Inspector and Settings), searchable application drawer, Android widget hosting, and clock/screen saver.
 
 Raw CAN/OBD/MCU live telemetry and direct camera integration are not yet established. Launcher 0.10.0-dev was installed and launched on the target K2401 head unit as a regular app. The read-only OEM adapter displays general illumination and aggregate openings. Individual front-door packet delivery remains unresolved; OEM outside-temperature reception and Trip A/B transport are not yet verified in the Launcher. Trip A/B remains separate from the GPS journey recorder; no trip resets or vehicle commands. See [parked test findings](docs/oem-integration.md#parked-verification-and-candidate-data-paths-0100-dev). Launcher does not replace the factory HOME app automatically.
 
-[Launcher build and user guide](android/launcher/README.md) · [Launcher v0.11.0-dev notes](docs/releases/launcher/0.11.0-dev.md) · [APK releases](https://github.com/muratkorayozkan/Vehicortex/releases)
+[Launcher build and user guide](android/launcher/README.md) · [Launcher v0.13.0-dev release notes](docs/releases/launcher/0.13.0-dev.md) · [APK and SHA-256](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.13.0-dev-53318940247-1)
+
+### Cortex Assistant
+
+- Focused listening screen with real microphone-level feedback, pinned microphone/cancel controls and local speech transcription when the model is installed.
+- **Hey Cortex** and dedicated Android voice-key activation are enabled by default, subject to saved user settings. Wake recognition requires microphone permission and an installed model; a delivered Android voice key can open the listening/permission panel. Actual OEM steering-key delivery is not verified.
+- In Launcher Settings → Cortex, choose **Download Turkish voice model** to explicitly download the official Vosk model, or **Import Turkish voice model** to select a previously downloaded ZIP.
+- Speech recognition runs offline after model installation. Transcripts are bounded in memory and are not saved or uploaded. Wake listening is limited to visible Home and paused during reported projection, calls or reversing.
+- Next: local command routing, text-to-speech and real head-unit microphone/CarPlay coexistence tests. No vehicle control or cloud dialogue is implemented.
+
+[Cortex setup and technical guide](android/assistant/README.md)
 
 ## Platform development
 
@@ -57,7 +67,7 @@ Three main technical focus areas:
 
 | Area | Current development | Next steps |
 | --- | --- | --- |
-| **Infotainment & digital cockpit** | Independent launcher, media, GPS, configurable dashboard | OEM integration and physical display validation |
+| **Infotainment & digital cockpit** | Independent launcher, media, GPS, configurable dashboard, offline voice recognition | OEM integration and physical display validation |
 | **Vehicle connectivity & diagnostics** | Discovery, offline CAN/OBD analysis, typed vehicle state | Verified read-only Hiworld/NWD telemetry and optional ESP32/BLE transport |
 | **Computer vision & parking intelligence** | Offline lens/ground calibration, registration and historical stitching | Real-camera validation, measured motion and steering-aware guidance |
 
@@ -70,13 +80,14 @@ Vehicortex/
     core/      Pure Java session, CAN and diagnostic logic
     vision/    Pure Java offline image geometry and registration
     launcher/  Launcher APK (com.vehicortex.launcher)
-    assistant/ Kotlin voice activation and audio library (development source)
+    assistant/ Kotlin offline speech and wake activation library
+    projection/ Shared read-only phone projection observation
     tests/     Offline JVM regression suite
   assets/      Shared branding
   docs/        Architecture, roadmap, validation and release notes
 ```
 
-Inspector depends on core and vision; Launcher depends on core. The development Launcher also depends on the Kotlin assistant library. Both APKs use the pure Java vehicle-state API in separate in-memory instances. There is no runtime service or inter-application IPC yet. Both APKs keep separate package IDs, versions, build workflows and releases. The repository remains a monorepo; application separation is by module, not Git branch.
+Inspector depends on core and vision; Launcher depends on core and the Kotlin assistant library. Both apps compile shared read-only projection observation code. Both APKs use the pure Java vehicle-state API in separate in-memory instances. There is no runtime service or inter-application IPC yet. Both APKs keep separate package IDs, versions, build workflows and releases. The repository remains a monorepo; application separation is by module, not Git branch.
 
 
 ```mermaid
@@ -87,8 +98,8 @@ flowchart TB
         IV["Vision experiments & calibration"]
     end
     subgraph Launcher["Vehicortex Launcher · android/launcher"]
-        L["Digital cockpit & vehicle schematic"]
-        LM["Media, GPS, apps & widgets"]
+        L["Digital cockpit & dynamic vehicle graphic"]
+        LM["Media, lightweight navigation, apps & widgets"]
         LS["Isolated parked replay"]
         LA["Cortex voice panel"]
     end
@@ -98,6 +109,7 @@ flowchart TB
         CR["Synthetic vehicle replay"]
     end
     A["Assistant library · android/assistant<br/>Kotlin · offline audio and model"]
+    P["Projection observation · android/projection<br/>ZLink connection events"]
     V["Vision library · android/vision<br/>Image geometry & registration"]
     I --> CS
     IS --> CS
@@ -107,6 +119,8 @@ flowchart TB
     LS --> CR
     IS --> CR
     LA --> A
+    I --> P
+    LM --> P
     LM --> L
     CR --> C
 ```
@@ -115,12 +129,12 @@ Arrows show code dependencies and feature relationships, not runtime communicati
 
 [Platform architecture](docs/architecture.md)
 
-## Latest development source
+## Development releases
 
-- Launcher **v0.13.0-dev**: live studio body-color selection, default-enabled dedicated Android voice key, user-initiated official Turkish Vosk download and offline transcript, lightweight foreground GPS direction/position and separate projection connection status. [Development notes](docs/releases/launcher/0.13.0-dev.md). Android CI is required before APK publication; physical verification remains pending.
-- Launcher **v0.12.0-dev**: Cortex listening panel, Kotlin module, Vosk-based foreground wake activation enabled by default with model and microphone prerequisites, optional dedicated voice key and OEM key observation. [Development notes](docs/releases/launcher/0.12.0-dev.md) · [Cortex guide](android/assistant/README.md). Hardware activation remains pending.
+- Launcher **v0.13.0-dev**: live studio body-color selection, default-enabled dedicated Android voice key, user-initiated official Turkish Vosk download and offline transcript, lightweight foreground GPS direction/position and separate projection connection status. [Development notes](docs/releases/launcher/0.13.0-dev.md). [Published APK and checksum](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.13.0-dev-53318940247-1) · [Android CI passed](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53318940247); physical verification remains pending.
+- Launcher **v0.12.0-dev**: Cortex listening panel, Kotlin module, Vosk-based foreground wake activation enabled by default with model and microphone prerequisites, optional dedicated voice key and OEM key observation. [Development notes](docs/releases/launcher/0.12.0-dev.md) · [Published APK](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.12.0-dev-53306893620-1) · [Cortex guide](android/assistant/README.md). Hardware activation remains pending.
 
-- Launcher **v0.11.0-dev**: Minimal Cockpit, persistent silver Egea graphic with vehicle-event overlays, compact instrumentation, navigation and media panels, and experimental ZLink projection diagnostics. [Release notes](docs/releases/launcher/0.11.0-dev.md) · [API 29/31 emulator CI passed](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53287815802); physical validation and APK publication not independently verified.
+- Launcher **v0.11.0-dev**: Minimal Cockpit, persistent silver Egea graphic with vehicle-event overlays, compact instrumentation, navigation and media panels, and experimental ZLink projection diagnostics. [Release notes](docs/releases/launcher/0.11.0-dev.md) · [API 29/31 emulator CI passed](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53287815802); [Published APK](https://github.com/muratkorayozkan/Vehicortex/releases/tag/launcher-v0.11.0-dev-53287815802-1); physical validation pending.
 
 - Launcher **v0.10.0-dev**: vehicle-first cockpit, dynamic door illustration, outside-temperature parser, positional packet diagnostics and separate OEM Trip A/B view. [Release notes](docs/releases/launcher/0.10.0-dev.md) · [Android CI passed](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53170503933) · parked head-unit validation partially complete.
 - Launcher **v0.9.0-dev**: experimental OEM illumination, opening and front-door indicators, reverse events, steering-key observation and bottom icon dock with dedicated Media/Navigation pages. Android CI and physical APK validation pending.
@@ -142,14 +156,14 @@ Arrows show code dependencies and feature relationships, not runtime communicati
 - Launcher **v0.4.0-dev**: shared synthetic replay, source provenance and freshness, selectable card count, media source, journey period and distance chart.
 - Launcher **v0.3.0-dev**: Turkish/English UI, display scale, vehicle colors, improved per-signal schematic, locally saved map-search destinations, structured GPS summaries and CSV export; shared source-aware vehicle-state API.
 
-The latest Launcher source passed the 1024 × 600 landscape UI matrix on API 29 and 31 ([CI results](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53287815802)). Previously published APKs passed build, lint and host regression checks. This verifies software regressions, not all physical vehicle data paths.
+Launcher v0.13.0-dev and Inspector v0.15.0-dev passed the latest 1024 × 600 landscape UI matrix on API 29 and 31, build/lint and host regression checks ([CI results](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53318940247)). The v0.13.0-dev Launcher APK and SHA-256 checksum are published. These checks verify software regressions, not all physical vehicle data paths.
 
 ## Development status
 
 | Component | Automated checks | Android build & lint | Physical head-unit validation |
 | --- | --- | --- | --- |
-| Inspector v0.15.0-dev | 298 passed | Passed | Pending |
-| Launcher v0.11.0-dev | Host checks and emulator matrix passed | Emulator build passed; release lint not independently verified | Pending |
+| Inspector v0.15.0-dev | 298 core checks; API 29/31 UI passed | Passed | Pending |
+| Launcher v0.13.0-dev | 179 policy checks; Kotlin tests; API 29/31 UI passed | Passed | Pending |
 | Launcher v0.10.0-dev | 159 passed | Passed | Partial |
 
 ### Parked head-unit validation — Launcher v0.10.0-dev
@@ -168,7 +182,7 @@ Earlier Inspector builds were bench-tested on Android 12 (API 31). OEM HOME sele
 
 ## Automated quality gate
 
-GitHub Actions runs both APKs at 1024 × 600 / 240 dpi on Android 10 and 12 emulators. The matrix checks activity lifecycle, navigation, offline sessions, synthetic vision, parked replay isolation and settings persistence. Failed scenarios retain JUnit XML, screenshots and runtime logs. Both matrix jobs must succeed before the independent Inspector and Launcher build, lint, host regression and release workflows can publish an APK.
+GitHub Actions runs both APKs at 1024 × 600 / 240 dpi on Android 10 and 12 emulators. The matrix checks activity lifecycle, navigation, offline sessions, synthetic vision, parked replay isolation, settings persistence, Cortex controls and native model-download dialog cancellation. The Python harness also verifies its own failure reporting and dialog matching (12 checks). Failed scenarios retain JUnit XML, screenshots and runtime logs. Both matrix jobs must succeed before the independent Inspector and Launcher build, lint, host regression and release workflows can publish an APK.
 
 Use [Android emulator smoke](https://github.com/muratkorayozkan/Vehicortex/actions/workflows/android-emulator-smoke.yml) for a manual test-only run (`release_target: none`) or select an application for a gated development release. A successful emulator run does not establish physical camera, CAN or OEM head-unit compatibility.
 
@@ -179,7 +193,8 @@ Use [Android emulator smoke](https://github.com/muratkorayozkan/Vehicortex/actio
 | Android | Java, Kotlin (Cortex), Android SDK, Gradle, native Android views and Canvas |
 | Computer vision | Java image geometry, projective warp, bounded offline rigid registration; OpenCV/GPU alternatives under evaluation |
 | Vehicle data | Offline CAN/OBD-II analysis, timestamped state; verified live CAN/MCU/ESP32 transport planned |
-| Integration | Android media sessions, GPS, app widgets; BLE transport deferred |
+| Integration | Android media sessions, foreground GPS, app widgets, read-only ZLink observation; BLE transport deferred |
+| Local assistant | Vosk offline speech recognition, local model management, Kotlin audio worker; TTS and command routing planned |
 | Prototyping | Python, MATLAB |
 
 ## Roadmap
@@ -192,7 +207,11 @@ Use [Android emulator smoke](https://github.com/muratkorayozkan/Vehicortex/actio
 - [ ] Establish verified, read-only NWD/Hiworld vehicle telemetry and compatible OEM radio/camera integration.
 - [ ] Calibrate the actual rear camera and validate motion estimation and historical stitching.
 - [ ] Evaluate steering-aware parking guidance and optional multi-camera surround view.
-- [ ] Validate Cortex activation and microphone coexistence, then add local speech commands and optional cloud dialogue.
+- [x] Implement Cortex listening UI, model download/import, local transcription and default-enabled Android voice-key settings.
+- [x] Add lightweight GPS direction/position and reported phone projection status to the Launcher.
+- [ ] Validate Cortex wake/key activation, model loading and microphone coexistence on the actual head unit.
+- [ ] Add text-to-speech, bounded local speech commands and optional cloud dialogue.
+- [ ] Verify ZLink route metadata, with no heavy map rendering or background location tracking.
 - [ ] Develop optional ESP32/BLE transport.
 
 [Prioritized roadmap](docs/roadmap.md) · [Validation checklist](docs/validation.md) · [Release notes](docs/releases/) · [All development releases](https://github.com/muratkorayozkan/Vehicortex/releases)
@@ -203,7 +222,7 @@ Initial target: 2017 Fiat Egea, aftermarket K2401/NWD Allwinner head unit, repor
 
 ## Privacy and safety
 
-This repository is public. Do not commit vehicle captures, vendor APKs, configuration exports, camera images, signing keys or secrets. Launcher GPS journeys are optional and foreground-only; summaries store no raw coordinates. Media authorization is optional and notification contents are not stored or exported.
+This repository is public. Do not commit vehicle captures, vendor APKs, configuration exports, camera images, signing keys or secrets. Launcher GPS journeys are optional and foreground-only; summaries store no raw coordinates. Media authorization is optional and notification contents are not stored or exported. Navigation coordinates are shown only from a fresh foreground GPS fix and are not persisted. Cortex requires microphone permission; speech stays on-device and transcripts are cleared on exit or focus loss. Model download requires an explicit user action.
 
 Historical camera imagery is not a live view. Unknown and stale data must remain distinguishable, and demo state must never be presented as actual vehicle data. Preserve the OEM rear-camera display and factory HOME recovery path. Initial vehicle integration is read-only; no vehicle actuation, firmware modification or safety certification is implied. Do not rely on Vehicortex as a substitute for the instrument cluster or direct observation.
 
