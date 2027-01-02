@@ -31,7 +31,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             publish=true
           elif [[ -n "$BEFORE_SHA" && ! "$BEFORE_SHA" =~ ^0+$ ]]; then
-            if git diff --quiet "$BEFORE_SHA" "$GITHUB_SHA" -- android/launcher/ android/core/ ':(exclude)android/launcher/README.md'; then
+            if git diff --quiet "$BEFORE_SHA" "$GITHUB_SHA" -- android/launcher/ android/core/ android/projection/ android/assistant/ ':(exclude)android/launcher/README.md'; then
               echo "No Launcher source changes; verification only."
             else
               diff_status=$?
@@ -60,7 +60,7 @@ jobs:
           java -cp build/policy-tests com.vehicortex.launcher.LauncherPolicyTest | tee "$RUNNER_TEMP/launcher-tests.txt"
       - name: Build and lint
         working-directory: android
-        run: gradle --no-daemon :launcher:assembleDebug :launcher:lintDebug
+        run: gradle --no-daemon :assistant:testDebugUnitTest :launcher:assembleDebug :launcher:lintDebug
       - name: Print lint report on failure
         if: failure()
         working-directory: android
@@ -80,7 +80,7 @@ jobs:
             cat "$RELEASE_NOTES"
             printf '\n\n## Automated build verification\n\n'
             grep -E '^PASS: [0-9]+ launcher policy checks$' "$RUNNER_TEMP/launcher-tests.txt"
-            printf '\n- Android debug build and lint passed.\n- Android 10 and 12 landscape UI regression matrix passed (1024 × 600).\n- Parked testing only; OEM HOME selection and rollback not yet verified.\n'
+            printf '\n- Android debug build, lint and Cortex Kotlin unit tests passed.\n- Android 10 and 12 landscape UI regression matrix passed (1024 × 600).\n- Parked testing only; OEM HOME selection and rollback not yet verified.\n'
           } > "$RUNNER_TEMP/launcher-release-notes.md"
       - name: Publish development prerelease
         if: steps.release.outputs.publish == 'true' && github.ref == 'refs/heads/main'

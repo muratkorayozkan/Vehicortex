@@ -38,3 +38,7 @@ From `android/`, JDK 17, Gradle 8.9, Android SDK 35:
 gradle :launcher:assembleDebug :launcher:lintDebug
 ```
 Independent Actions workflow publishes Launcher prereleases and SHA-256; Inspector is not republished on launcher-only changes. See [architecture](../../docs/architecture.md) and [validation](../../docs/validation.md).
+
+## Cortex (0.12.0-dev development source)
+
+The Assistant dock opens a listening panel with actual microphone level, explicit permission and cancellation. Optional local wake-word activation defaults on and depends on an installed Turkish speech model and granted microphone permission. Wake is limited to visible Home and paused during reported projection/calls/reversing. No voice commands or AI dialogue in this development step. See the [Cortex module guide](../assistant/README.md).

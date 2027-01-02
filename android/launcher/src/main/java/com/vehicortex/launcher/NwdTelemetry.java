@@ -19,7 +19,8 @@ final class NwdTelemetry {
     private final Context context;
     private final VehicleState state;
     private boolean enabled,registered,foreground;
-    private String lastKey;
+    private String lastKey,lastKeyCandidate;
+    private long candidateAt;
     private long keyAt,doorPacketAt=-1,pausedAt=-1;
     private int doorPackets;
     private String doorRoute;
@@ -35,6 +36,12 @@ final class NwdTelemetry {
     boolean enabled(){return enabled;}
     int doorPackets(){return doorPackets;}
     String doorRoutingLabel(){return NwdSignals.doorRoutingLabel(doorRoute,context.getPackageName());}
+    String keyCandidate(long now){return lastKeyCandidate!=null&&now>=candidateAt&&now-candidateAt<=15000?lastKeyCandidate:null;}
+    private static Integer keyNumber(Object value){
+        if(value instanceof Byte)return ((Byte)value)&0xff;
+        if(value instanceof Integer){int n=(Integer)value;if(n>=0&&n<=255)return n;}
+        return null;
+    }
     String lastKey(long now){return lastKey!=null&&now>=keyAt&&now-keyAt<=5000?lastKey:null;}
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
     void resume(boolean allowed){
@@ -53,9 +60,9 @@ final class NwdTelemetry {
             state.put(VehicleState.Signal.OUTSIDE,lastOutside.value,VehicleState.Source.OEM,lastOutside.time);
         poll();
     }
-    void pause(){foreground=false;lastKey=null;doorPacketAt=-1;pausedAt=SystemClock.elapsedRealtime();}
+    void pause(){foreground=false;lastKey=null;lastKeyCandidate=null;doorPacketAt=-1;pausedAt=SystemClock.elapsedRealtime();}
     void stop(){
-        foreground=false;enabled=false;lastKey=null;doorPacketAt=-1;pausedAt=-1;doorRoute=null;doorPackets=0;lastOutside=null;
+        foreground=false;enabled=false;lastKey=null;lastKeyCandidate=null;doorPacketAt=-1;pausedAt=-1;doorRoute=null;doorPackets=0;lastOutside=null;
         if(registered){try{context.unregisterReceiver(receiver);}catch(RuntimeException ignored){}registered=false;}
         state.clear(VehicleState.Source.OEM);
     }
@@ -94,7 +101,13 @@ final class NwdTelemetry {
                         NwdSignals.snapshot(state,VehicleState.Signal.OPENINGS,b.get("extra_can_door_state"),now);
                     poll();
                 }else if(foreground&&NwdSignals.KEY.equals(action)&&b!=null){
-                    String key=NwdSignals.key(b.get("keyType"),b.get("keyValue"),b.get("isLongClick"));
+                    Integer kind=keyNumber(b.get("keyType")),code=keyNumber(b.get("keyValue"));
+                    Object held=b.get("isLongClick");
+                    if(kind!=null&&code!=null&&held instanceof Boolean){
+                        lastKeyCandidate=String.format(java.util.Locale.ROOT,"0x%02X / 0x%02X / %s",kind,code,held);
+                        candidateAt=now;
+                    }
+                    String key=NwdSignals.key(b.get("keyType"),b.get("keyValue"),held);
                     if(key!=null){lastKey=key;keyAt=now;}
                 }
             }catch(RuntimeException malformedParcel){/* malformed or unreadable OEM parcel */}

@@ -18,7 +18,7 @@ One repository, one main branch, two independently installable Android applicati
 | **Vehicortex Inspector** | Hardware discovery, diagnostics and vision research laboratory | [v0.15.0-dev](https://github.com/muratkorayozkan/Vehicortex/releases/tag/inspector-v0.15.0-dev-53127861423-1) |
 | **Vehicortex Launcher** | Vehicle-oriented Android home screen and digital cockpit | [v0.11.0-dev source](docs/releases/launcher/0.11.0-dev.md) |
 
-The **Local Assistant** is an additional planned capability, currently represented by an empty menu in both applications, not a third APK.
+The **Cortex Assistant** is an additional capability under development in the Launcher (the Inspector menu remains a placeholder). It is part of the Launcher, with no third APK.
 
 ## Vehicortex Inspector
 
@@ -70,12 +70,13 @@ Vehicortex/
     core/      Pure Java session, CAN and diagnostic logic
     vision/    Pure Java offline image geometry and registration
     launcher/  Launcher APK (com.vehicortex.launcher)
+    assistant/ Kotlin voice activation and audio library (development source)
     tests/     Offline JVM regression suite
   assets/      Shared branding
   docs/        Architecture, roadmap, validation and release notes
 ```
 
-Inspector depends on core and vision; Launcher depends on core. Both use the pure Java vehicle-state API in separate in-memory instances. There is no runtime service or inter-application IPC yet. Both APKs keep separate package IDs, versions, build workflows and releases. The repository remains a monorepo; application separation is by module, not Git branch.
+Inspector depends on core and vision; Launcher depends on core. The development Launcher also depends on the Kotlin assistant library. Both APKs use the pure Java vehicle-state API in separate in-memory instances. There is no runtime service or inter-application IPC yet. Both APKs keep separate package IDs, versions, build workflows and releases. The repository remains a monorepo; application separation is by module, not Git branch.
 
 
 ```mermaid
@@ -89,12 +90,14 @@ flowchart TB
         L["Digital cockpit & vehicle schematic"]
         LM["Media, GPS, apps & widgets"]
         LS["Isolated parked replay"]
+        LA["Cortex voice panel"]
     end
     subgraph Core["Shared Vehicortex Core · android/core"]
         C["Typed vehicle state & source freshness"]
         CS["CAN/OBD, session & diagnostic helpers"]
         CR["Synthetic vehicle replay"]
     end
+    A["Assistant library · android/assistant<br/>Kotlin · offline audio and model"]
     V["Vision library · android/vision<br/>Image geometry & registration"]
     I --> CS
     IS --> CS
@@ -103,6 +106,7 @@ flowchart TB
     L --> C
     LS --> CR
     IS --> CR
+    LA --> A
     LM --> L
     CR --> C
 ```
@@ -112,6 +116,8 @@ Arrows show code dependencies and feature relationships, not runtime communicati
 [Platform architecture](docs/architecture.md)
 
 ## Latest development source
+
+- Launcher **v0.12.0-dev (unreleased)**: Cortex listening panel, Kotlin module, Vosk-based foreground wake activation enabled by default with model and microphone prerequisites, optional dedicated voice key and OEM key observation. [Development notes](docs/releases/launcher/0.12.0-dev.md) · [Cortex guide](android/assistant/README.md). Android builds, new Kotlin tests and hardware activation pending.
 
 - Launcher **v0.11.0-dev**: Minimal Cockpit, persistent silver Egea graphic with vehicle-event overlays, compact instrumentation, navigation and media panels, and experimental ZLink projection diagnostics. [Release notes](docs/releases/launcher/0.11.0-dev.md) · [API 29/31 emulator CI passed](https://github.com/muratkorayozkan/Vehicortex/actions/runs/53287815802); physical validation and APK publication not independently verified.
 
@@ -169,7 +175,7 @@ Use [Android emulator smoke](https://github.com/muratkorayozkan/Vehicortex/actio
 
 | Layer | Current / planned technology |
 | --- | --- |
-| Android | Java, Android SDK, Gradle, native Android views and Canvas |
+| Android | Java, Kotlin (Cortex), Android SDK, Gradle, native Android views and Canvas |
 | Computer vision | Java image geometry, projective warp, bounded offline rigid registration; OpenCV/GPU alternatives under evaluation |
 | Vehicle data | Offline CAN/OBD-II analysis, timestamped state; verified live CAN/MCU/ESP32 transport planned |
 | Integration | Android media sessions, GPS, app widgets; BLE transport deferred |
@@ -185,7 +191,8 @@ Use [Android emulator smoke](https://github.com/muratkorayozkan/Vehicortex/actio
 - [ ] Establish verified, read-only NWD/Hiworld vehicle telemetry and compatible OEM radio/camera integration.
 - [ ] Calibrate the actual rear camera and validate motion estimation and historical stitching.
 - [ ] Evaluate steering-aware parking guidance and optional multi-camera surround view.
-- [ ] Develop local assistant functionality and optional ESP32/BLE transport.
+- [ ] Validate Cortex activation and microphone coexistence, then add local speech commands and optional cloud dialogue.
+- [ ] Develop optional ESP32/BLE transport.
 
 [Prioritized roadmap](docs/roadmap.md) · [Validation checklist](docs/validation.md) · [Release notes](docs/releases/) · [All development releases](https://github.com/muratkorayozkan/Vehicortex/releases)
 

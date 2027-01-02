@@ -20,7 +20,7 @@ final class DockIcon extends View {
             case "media":c.drawCircle(12,12,9,p);line(c,10,8,16,12,10,16,10,8);break;
             case "radio":c.drawRoundRect(3,8,21,21,3,3,p);line(c,5,8,17,3);c.drawCircle(8,14.5f,2,p);line(c,13,12,18,12);line(c,13,16,18,16);break;
             case "camera":c.drawRoundRect(3,6,21,20,3,3,p);line(c,8,6,10,3,14,3,16,6);c.drawCircle(12,13,4,p);break;
-            case "assistant":c.drawRoundRect(4,6,20,19,4,4,p);line(c,12,3,12,6);c.drawCircle(9,12,1,p);c.drawCircle(15,12,1,p);line(c,9,16,15,16);break;
+            case "assistant":line(c,3,10,3,14);line(c,7.5f,6,7.5f,18);line(c,12,3,12,21);line(c,16.5f,7,16.5f,17);line(c,21,10,21,14);break;
             case "inspector":c.drawCircle(10,10,6,p);line(c,14,14,21,21);line(c,7,10,9,12,13,8);break;
             default:c.drawCircle(12,12,6,p);c.drawCircle(12,12,2,p);for(int i=0;i<8;i++){double a=i*Math.PI/4;line(c,12+6*(float)Math.cos(a),12+6*(float)Math.sin(a),12+10*(float)Math.cos(a),12+10*(float)Math.sin(a));}
         }c.restore();

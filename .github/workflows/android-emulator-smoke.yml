@@ -55,7 +55,7 @@ jobs:
         run: python3 -m unittest discover -s .github/tests -p test_android_ui_smoke.py
       - name: Build debug APKs
         working-directory: android
-        run: gradle --no-daemon :app:assembleDebug :launcher:assembleDebug
+        run: gradle --no-daemon :assistant:testDebugUnitTest :app:assembleDebug :launcher:assembleDebug
       - name: Boot Android emulator
         shell: bash
         run: |

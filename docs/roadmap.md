@@ -121,3 +121,22 @@ See [OEM integration research and validation](oem-integration.md).
 
 - Controlled corner/patch feature matching with mutual ratio checks, deterministic RANSAC, bounded rigid motion and independent wider-overlap verification. A direct estimate that conflicts with verified feature evidence is rejected; a direct estimate that fails wide verification may be replaced by a verified feature estimate.
 - Minor synthetic height/scale and viewpoint perturbations can be accepted as approximate rigid placements; substantial geometry change is still rejected. Next: estimate bounded projective transforms and uncertainty, preserve per-pixel validity/visibility masks under warps, and incorporate calibrated camera/IMU orientation before terrain-aware reconstruction. Ground truth and real-camera validation remain open.
+
+## Cortex Assistant and multi-language architecture
+
+The Launcher owns the user interface and permissions. New Kotlin Android code resides in `android/assistant`; existing Java Core, Inspector, Launcher and Vision code remains compatible. Use C++ through measured native libraries (initially Vosk/JNA) and add a first-party NDK module only after a measured bottleneck. Python remains the research and test language.
+
+| Target Launcher version | Work | Acceptance |
+| --- | --- | --- |
+| 0.12.0-dev | Kotlin module, Cortex voice panel, real microphone meter, local Hey Cortex activation and Android voice-key activation | API 29/31 build, Kotlin tests, UI smoke, permission/cancel/focus/reverse/call tests, official Turkish Vosk model import and parked microphone/steering test |
+| 0.13.0-dev | Turkish STT/TTS and bounded local command routing; coroutine/StateFlow evaluation | Source-aware vehicle queries, media/app controls, no vehicle actuation, clear offline/error status |
+| 0.14.0-dev | Optional cloud voice dialogue and explicit tool calls | No embedded API secrets; consent, secure token service, stop/cancel and usage controls |
+| 0.15.0-dev | Dedicated offline wake-word/voice DSP evaluation, extended vehicle context, native performance measurement | Measured CPU/RAM/latency and false accepts/rejects on K2401; microphone coexistence with ZLink |
+| 0.16.0-dev | Maintenance context and optional proactive announcements | Local-data consent and verified telemetry; no fabricated diagnostics or distracting interactions |
+
+### 0.12.0-dev implementation status
+
+- Native Android Views remain in Launcher; Kotlin owns the audio worker, wake policy, waveform and model import. No third APK.
+- Hey Cortex defaults to enabled, but starts only after microphone permission, a valid local model and foreground Home focus. It pauses during known reverse/call events, loss of focus and reported CarPlay/Android Auto connection. Manual listening is a 15-second microphone test; it does not execute commands.
+- Dedicated Android Assist/Voice Assist key mapping is optional. Inspect raw OEM key type/code/long-click candidate in Settings; no unverified OEM broadcast is allowed to activate the microphone. Existing volume/media handling remains unchanged.
+- Physical activation, Turkish recognition quality, native ABI compatibility, memory/CPU, ZLink audio coexistence, OEM camera priority and actual Hiworld key delivery remain open. See [Cortex guide](../android/assistant/README.md).

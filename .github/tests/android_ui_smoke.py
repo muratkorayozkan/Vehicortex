@@ -158,6 +158,18 @@ def inspector_home():
     expect("Modules")
 
 
+def inspector_projection():
+    launch(INSPECTOR, "MainActivity")
+    click("Modules")
+    click_scroll("CarPlay / Android Auto discovery")
+    report = expect("ZLink package:", prefix=True).get("text", "")
+    require("Installed and enabled: false" in report and "Accepted candidate events: 0" in report,
+            "Stock emulator must not report a ZLink connection")
+    require("Last reported connection: UNKNOWN" in report, "Cold start projection state must be unknown")
+    click("Restart observation")
+    expect("ZLink package:", prefix=True)
+
+
 def inspector_dashboard():
     launch(INSPECTOR, "MainActivity")
     click("Modules")
@@ -304,7 +316,14 @@ def launcher_navigation():
     click("Home")
     expect("Vehicle status")
     click("Assistant")
-    expect("Local assistant")
+    expect("Cortex")
+    expect("Ready to listen")
+    expect("Microphone permission required · Hey Cortex follows settings")
+    expect("Enable microphone")
+    click("Cancel")
+    expect("Vehicle status")
+    click("Assistant")
+    expect("Ready to listen")
     click("Home")
     click("Apps")
     expect("Applications")
@@ -362,8 +381,27 @@ def launcher_preferences():
     click_scroll("Reset dashboard cards")
     click_scroll("Dashboard cards: 4")
     click_scroll("Reset dashboard cards")
+    click_scroll("Hey Cortex: On")
+    click_scroll("Hey Cortex: Off")
     click("Home")
     expect("Vehicle status")
+    expect("Hey Cortex setup")
+    # Disposable emulator only. Without host audio, a genuine unavailable state is valid.
+    shell("pm", "grant", LAUNCHER, "android.permission.RECORD_AUDIO")
+    try:
+        click("Assistant")
+        deadline = time.monotonic() + 15
+        while True:
+            tree = dump()
+            if any(find(tree, state) is not None for state in ("Listening…", "Microphone unavailable", "Listening ended")):
+                break
+            require(time.monotonic() < deadline, "Cortex microphone startup did not settle")
+            time.sleep(0.3)
+        click("Cancel")
+        expect("Vehicle status")
+        expect("Hey Cortex setup")
+    finally:
+        shell("pm", "revoke", LAUNCHER, "android.permission.RECORD_AUDIO")
 
 
 def system_problem(expected_pid):
@@ -418,6 +456,11 @@ def main():
     suite = ET.Element("testsuite", name=f"Vehicortex UI API {sdk}")
     cases = [inspector_home, inspector_dashboard, inspector_can_replay, inspector_can_comparison, inspector_can_trials, inspector_vision,
              launcher_navigation, launcher_scenario, launcher_preferences]
+    # Projection diagnostics were introduced by Inspector 0.16, independently of Cortex.
+    inspector_info = shell("dumpsys", "package", INSPECTOR)
+    version = re.search(r"\bversionCode=(\d+)", inspector_info)
+    if version and int(version.group(1)) >= 23:
+        cases.insert(1, inspector_projection)
     failures = 0
     blocked = 0
     passed = 0

@@ -49,8 +49,8 @@ class FrameworkHealthTests(unittest.TestCase):
 
 
 class ReportingTests(unittest.TestCase):
-    def run_suite(self, app_failure=False, framework_failure=False):
-        cases = ("inspector_home", "inspector_dashboard", "inspector_can_replay",
+    def run_suite(self, app_failure=False, framework_failure=False, inspector_version=23):
+        cases = ("inspector_home", "inspector_projection", "inspector_dashboard", "inspector_can_replay",
                  "inspector_can_comparison", "inspector_can_trials", "inspector_vision",
                  "launcher_navigation", "launcher_scenario", "launcher_preferences")
         calls = []
@@ -59,7 +59,8 @@ class ReportingTests(unittest.TestCase):
             return {("getprop", "ro.kernel.qemu"): "1",
                     ("getprop", "ro.build.version.sdk"): "29",
                     ("wm", "size"): "Override size: 1024x600",
-                    ("pidof", "system_server"): "1911"}.get(args, "")
+                    ("pidof", "system_server"): "1911",
+                    ("dumpsys", "package", smoke.INSPECTOR): f"versionCode={inspector_version}"}.get(args, "")
 
         def fn(name):
             def scenario():
@@ -90,18 +91,25 @@ class ReportingTests(unittest.TestCase):
 
     def test_pass(self):
         code, root, summary, calls = self.run_suite()
-        self.assertEqual((code, root.get("failures"), root.get("skipped"), len(calls)), (0, "0", "0", 9))
+        self.assertEqual((code, root.get("failures"), root.get("skipped"), len(calls)), (0, "0", "0", 10))
+        self.assertIn("10/10 passed", summary)
+
+    def test_previous_inspector_version_keeps_launcher_gate(self):
+        code, root, summary, calls = self.run_suite(inspector_version=22)
+        self.assertEqual((code, root.get("failures"), len(calls)), (0, "0", 9))
+        self.assertNotIn("inspector_projection", calls)
+        self.assertIn("launcher_preferences", calls)
         self.assertIn("9/9 passed", summary)
 
     def test_real_ui_failure_remains_failure(self):
         code, root, summary, calls = self.run_suite(app_failure=True)
-        self.assertEqual((code, root.get("failures"), root.get("skipped"), len(calls)), (1, "1", "0", 9))
-        self.assertIn("8/9 passed", summary)
+        self.assertEqual((code, root.get("failures"), root.get("skipped"), len(calls)), (1, "1", "0", 10))
+        self.assertIn("9/10 passed", summary)
 
     def test_framework_failure_blocks_remaining_cases_and_fails_gate(self):
         code, root, summary, calls = self.run_suite(framework_failure=True)
-        self.assertEqual((code, root.get("failures"), root.get("skipped"), len(calls)), (1, "1", "7", 2))
-        self.assertIn("1/9 passed; 1 failed; 7 blocked", summary)
+        self.assertEqual((code, root.get("failures"), root.get("skipped"), len(calls)), (1, "1", "7", 3))
+        self.assertIn("2/10 passed; 1 failed; 7 blocked", summary)
         self.assertIn("Android framework fatal crash", root.find("testcase/failure").get("message"))
 
 

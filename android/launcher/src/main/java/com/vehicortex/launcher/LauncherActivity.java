@@ -1,6 +1,10 @@
 package com.vehicortex.launcher;
 
 import com.vehicortex.vehicle.VehicleState;
+import com.vehicortex.assistant.CortexAudio;
+import com.vehicortex.assistant.CortexPolicy;
+import com.vehicortex.assistant.CortexModel;
+import com.vehicortex.assistant.CortexWave;
 import com.vehicortex.vehicle.ProjectionState;
 import com.vehicortex.projection.ZlinkObserver;
 import com.vehicortex.vehicle.OemDiscovery;
@@ -65,10 +69,17 @@ public class LauncherActivity extends Activity {
     private static final String[] SLOTS={"Navigation","Music","Phone","Favorite","Radio","Camera"};
     private static final String INSPECTOR="com.vehicortex.inspector";
     private static final int HOME=0, DRAWER=1, CONFIG=2, VEHICLE=3, TRIPS=4, PREVIEW=5, ASSISTANT=6, SAVER=7, SCENARIO=8, MEDIA=9, NAVIGATION=10, OEM_TRIPS=11;
-    private static final int LOCATION_PERMISSION=12, BT_PERMISSION=13, WIDGET_PICK=14,WIDGET_CONFIG=15,TRIP_EXPORT=16;
+    private static final int LOCATION_PERMISSION=12, BT_PERMISSION=13, WIDGET_PICK=14,WIDGET_CONFIG=15,TRIP_EXPORT=16,CORTEX_PERMISSION=17,CORTEX_MODEL=18;
     private static final VehicleState.Signal[] DEFAULT_METRICS={VehicleState.Signal.FUEL,VehicleState.Signal.COOLANT,VehicleState.Signal.VOLTAGE,VehicleState.Signal.RANGE};
     private final VehicleState live=new VehicleState(), demo=VehicleState.demo();
     private NwdTelemetry oem;
+    private CortexAudio cortex;
+    private CortexAudio.State cortexState=CortexAudio.State.IDLE;
+    private boolean cortexArmed,cortexPermissionPending,modelImport,wakeFailed,voiceKeyDown;
+    private int voiceKeyCode;
+    private CortexWave cortexWave;
+    private TextView cortexTitle,cortexHint,homeCortex,cortexKeyCandidate;
+    private Button cortexStart;
     private ZlinkObserver projection;
     private TextView projectionStatus, homeProjection, homeSpeed, homeRpm, homeSpeedSource, homeRpmSource;
     private TextView oemStatus, oemDoorStatus, outsideValue;
@@ -132,13 +143,26 @@ public class LauncherActivity extends Activity {
         super.onCreate(state);
         prefs=getSharedPreferences("launcher_favorites_v1",MODE_PRIVATE);
         if(state!=null){page=state.getInt("page",HOME);query=state.getString("query","");}
-        if(page<HOME||page>OEM_TRIPS||page==PREVIEW||page==SAVER||page==SCENARIO)page=HOME;
+        if(page<HOME||page>OEM_TRIPS||page==PREVIEW||page==SAVER||page==SCENARIO||page==ASSISTANT)page=HOME;
         oem=new NwdTelemetry(this,live);
+        cortex=new CortexAudio(this,new CortexAudio.Listener(){
+            @Override public void onCortexState(CortexAudio.State state){
+                cortexState=state;
+                if(state==CortexAudio.State.ERROR||state==CortexAudio.State.FINISHED){
+                    if(page==ASSISTANT)cortexArmed=false;
+                    else wakeFailed=true;
+                }
+                updateCortexPanel();updateWakeStatus();
+            }
+            @Override public void onCortexLevel(float level){if(cortexWave!=null&&page==ASSISTANT)cortexWave.setLevel(level);}
+            @Override public void onCortexWake(){if(foreground&&hasWindowFocus()&&page==HOME&&wakeEnabled()&&!cortexBlocked())activateCortex();}
+            @Override public void onCortexReleased(){}
+        });
         projection=new ZlinkObserver(this);
         if(prefs.getBoolean("projection_read",true))projection.start();
         widgetHost=new AppWidgetHost(this,401);
         if(state!=null)pendingWidget=state.getInt("pendingWidget",-1);
-        live.setChangeListener(()->{if(foreground)refreshVehicleReadings();});
+        live.setChangeListener(()->{if(foreground){refreshVehicleReadings();if(cortexBlocked())reconcileCortex();}});
         ready=true;
     }
     @Override protected void onResume(){
@@ -148,16 +172,16 @@ public class LauncherActivity extends Activity {
             oem.resume(prefs.getBoolean("oem_read",true));if(prefs.getBoolean("projection_read",true))projection.start();reloadApps();render();startGps();handler.removeCallbacks(tick);handler.post(tick);}
     }
     @Override protected void onPause(){
-        foreground=false;oem.pause();stopScenario();handler.removeCallbacks(tick);stopGps();finishTrip();
+        foreground=false;voiceKeyDown=false;if(!cortexPermissionPending)cortexArmed=false;cortexState=CortexAudio.State.IDLE;cortex.request(null);oem.pause();stopScenario();handler.removeCallbacks(tick);stopGps();finishTrip();
         live.clear();demo.clear();if(page==PREVIEW||page==SAVER||page==SCENARIO)page=HOME;
         try{widgetHost.stopListening();}catch(RuntimeException ignored){}
         super.onPause();
     }
     @Override public void onUserInteraction(){super.onUserInteraction();lastInteraction=SystemClock.elapsedRealtime();}
-    @Override protected void onDestroy(){stopScenario();handler.removeCallbacks(tick);stopGps();oem.stop();projection.stop();super.onDestroy();
+    @Override protected void onDestroy(){cortex.request(null);stopScenario();handler.removeCallbacks(tick);stopGps();oem.stop();projection.stop();super.onDestroy();
     }
     @Override protected void onNewIntent(Intent intent){
-        super.onNewIntent(intent);setIntent(intent);stopScenario();demo.clear();page=HOME;query="";reloadApps();render();
+        super.onNewIntent(intent);setIntent(intent);cortexArmed=false;cortex.request(null);stopScenario();demo.clear();page=HOME;query="";reloadApps();render();
     }
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);state.putInt("page",page);state.putString("query",query);state.putInt("pendingWidget",pendingWidget);
@@ -166,6 +190,144 @@ public class LauncherActivity extends Activity {
         if(page!=HOME){navigate(HOME);return;}
         ResolveInfo handler=getPackageManager().resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),PackageManager.MATCH_DEFAULT_ONLY);
         if(handler==null||handler.activityInfo==null||!getPackageName().equals(handler.activityInfo.packageName))super.onBackPressed();
+    }
+
+    private boolean microphoneGranted(){return checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED;}
+    private boolean cortexBlocked(){
+        long now=SystemClock.elapsedRealtime();
+        if(live.active(VehicleState.Signal.REVERSE,now)||projection.state().call(now)==ProjectionState.Activity.ACTIVE)return true;
+        try{AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);
+            if(audio!=null&&(audio.getMode()==AudioManager.MODE_IN_CALL||audio.getMode()==AudioManager.MODE_IN_COMMUNICATION))return true;
+        }catch(RuntimeException ignored){}
+        return false;
+    }
+    private boolean wakeEnabled(){return prefs.getBoolean("cortex_wake",true);}
+    private void reconcileCortex(){
+        if(!ready||cortex==null)return;
+        boolean blocked=cortexBlocked();
+        boolean allowed=CortexPolicy.canCapture(foreground,hasWindowFocus(),blocked,microphoneGranted());
+        if(blocked&&page==ASSISTANT){cortexArmed=false;cortexState=CortexAudio.State.IDLE;updateCortexPanel();}
+        if(!allowed||modelImport||CortexModel.installing()){cortex.request(null);if(!microphoneGranted())updateCortexPanel();updateWakeStatus();return;}
+        if(page==ASSISTANT&&cortexArmed)cortex.request(CortexAudio.Mode.PANEL);
+        else if(!wakeFailed&&CortexPolicy.canWake(page==HOME,wakeEnabled(),CortexModel.ready(this))
+                &&projection.state().connection(SystemClock.elapsedRealtime())!=ProjectionState.Connection.CONNECTED)
+            cortex.request(CortexAudio.Mode.WAKE);
+        else cortex.request(null);
+        updateWakeStatus();
+    }
+    private void activateCortex(){
+        if(page==ASSISTANT)return;
+        if(!foreground||cortexBlocked()){toast("Cortex paused for vehicle or call");return;}
+        cortexArmed=microphoneGranted();cortexState=CortexAudio.State.IDLE;navigate(ASSISTANT);
+    }
+    private void startCortexPanel(){
+        if(cortexBlocked()){updateCortexPanel();return;}
+        if(!microphoneGranted()){cortexPermissionPending=true;requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},CORTEX_PERMISSION);return;}
+        cortexArmed=true;cortexState=CortexAudio.State.IDLE;reconcileCortex();updateCortexPanel();
+    }
+    private void renderCortex(LinearLayout body){
+        LinearLayout panel=column(6);panel.setGravity(Gravity.CENTER);panel.setBackground(shape(PANEL,16));
+        cortexWave=new CortexWave(this,ACCENT);
+        panel.addView(cortexWave,new LinearLayout.LayoutParams(-1,dp(split()?82:112)));
+        cortexTitle=text("",24,TEXT,true);cortexTitle.setGravity(Gravity.CENTER);panel.addView(cortexTitle);
+        cortexHint=text("",12,MUTED,false);cortexHint.setGravity(Gravity.CENTER);panel.addView(cortexHint);
+        LinearLayout controls=row();
+        cortexStart=button("Start listening",v->startCortexPanel());addWeighted(controls,cortexStart,-2);
+        addWeighted(controls,button("Cancel",v->navigate(HOME)),-2);
+        panel.addView(controls,new LinearLayout.LayoutParams(-1,-2));
+        body.addView(panel,new LinearLayout.LayoutParams(-1,-2));
+        body.setGravity(Gravity.CENTER);
+        updateCortexPanel();
+    }
+    private void updateCortexPanel(){
+        if(cortexTitle==null||page!=ASSISTANT)return;
+        String title="Ready to listen",hint="Microphone test only · commands coming later";
+        boolean available=true;
+        if(cortexBlocked()){title="Cortex paused";hint="Cortex paused for vehicle or call";available=false;}
+        else if(!microphoneGranted()){title="Ready to listen";hint="Microphone permission required · Hey Cortex follows settings";}
+        else if(cortexState==CortexAudio.State.LISTENING&&cortexArmed){title="Listening…";available=false;}
+        else if(cortexState==CortexAudio.State.STARTING&&cortexArmed){title="Starting microphone…";available=false;}
+        else if(cortexState==CortexAudio.State.ERROR){title="Microphone unavailable";hint="Try again when the microphone is free";}
+        else if(cortexState==CortexAudio.State.FINISHED){title="Listening ended";}
+        updateText(cortexTitle,tr(title));updateText(cortexHint,tr(hint));
+        cortexStart.setEnabled(available);updateText(cortexStart,tr(microphoneGranted()?"Start listening":"Enable microphone"));
+        if(!cortexArmed&&cortexWave!=null)cortexWave.setLevel(0);
+    }
+    private void updateWakeStatus(){
+        if(homeCortex==null)return;
+        boolean enabled=wakeEnabled();
+        homeCortex.setVisibility(enabled?View.VISIBLE:View.GONE);
+        String status="Hey Cortex";
+        if(!CortexModel.ready(this)||!microphoneGranted())status="Hey Cortex setup";
+        else if(cortexBlocked()||projection.state().connection(SystemClock.elapsedRealtime())==ProjectionState.Connection.CONNECTED)status="Hey Cortex paused";
+        else if(wakeFailed)status="Hey Cortex unavailable";
+        else if(cortex.mode()==CortexAudio.Mode.WAKE&&cortexState==CortexAudio.State.WAKE_READY)status="Hey Cortex •";
+        else status="Hey Cortex ready";
+        updateText(homeCortex,tr(status));homeCortex.setTextColor(status.endsWith("•")?ACCENT:MUTED);
+    }
+    private void renderCortexSettings(LinearLayout body){
+        addFull(body,text("Cortex",15,TEXT,true),-2);
+        addFull(body,button("Hey Cortex: "+tr(wakeEnabled()?"On":"Off"),v->{
+            prefs.edit().putBoolean("cortex_wake",!wakeEnabled()).apply();wakeFailed=false;render();reconcileCortex();
+        }),-2);
+        addFull(body,text("Wake word works locally while Home is visible",12,MUTED,false),-2);
+        addFull(body,button(tr("Voice steering key")+": "+tr(prefs.getBoolean("cortex_key",false)?"On":"Off"),v->{
+            prefs.edit().putBoolean("cortex_key",!prefs.getBoolean("cortex_key",false)).apply();render();
+        }),-2);
+        addFull(body,text("Dedicated Android voice key only; OEM mapping pending",12,MUTED,false),-2);
+        cortexKeyCandidate=text("",12,MUTED,false);addFull(body,cortexKeyCandidate,-2);
+        addFull(body,text(tr("Turkish voice model")+" · "+tr(modelImport?"Importing":CortexModel.ready(this)?"Installed":"Not installed"),12,MUTED,false),-2);
+        Button model=button(CortexModel.ready(this)?"Remove voice model":"Import Turkish voice model",v->{
+            if(modelImport||CortexModel.installing()||cortex.busy()){toast("Microphone busy");return;}
+            if(CortexModel.ready(this)){
+                new AlertDialog.Builder(this).setTitle(tr("Remove voice model")).setPositiveButton(tr("Remove"),(d,w)->{
+                    if(!cortex.busy()&&CortexModel.remove(this)){wakeFailed=false;render();}
+                }).setNegativeButton(tr("Cancel"),null).show();
+            }else try{
+                Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
+                startActivityForResult(pick,CORTEX_MODEL);
+            }catch(RuntimeException e){toast("File picker unavailable");}
+        });model.setEnabled(!modelImport&&!CortexModel.installing());addFull(body,model,-2);
+    }
+    private void importCortexModel(android.net.Uri uri){
+        if(modelImport||CortexModel.installing()||cortex.busy()||CortexModel.ready(this))return;
+        modelImport=true;cortex.request(null);render();
+        android.content.Context app=getApplicationContext();
+        new Thread(()->{
+            boolean installed=false;
+            try{CortexModel.install(app,uri);installed=true;}catch(Exception|LinkageError ignored){}
+            final boolean ok=installed;
+            handler.post(()->{modelImport=false;wakeFailed=false;
+                if(isDestroyed())return;
+                toast(ok?"Voice model installed":"Voice model import failed");
+                if(foreground){render();reconcileCortex();}
+            });
+        },"cortex-model-import").start();
+    }
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(!ready)return;
+        if(!focused){voiceKeyDown=false;
+            if(!cortexPermissionPending){cortexArmed=false;if(page==ASSISTANT)cortexState=CortexAudio.State.IDLE;}
+            cortex.request(null);updateCortexPanel();}
+        else reconcileCortex();
+    }
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event){
+        int key=event.getKeyCode();
+        if(key!=android.view.KeyEvent.KEYCODE_VOICE_ASSIST&&key!=android.view.KeyEvent.KEYCODE_ASSIST)
+            return super.dispatchKeyEvent(event);
+        if(!ready||!CortexPolicy.canActivateKey(prefs.getBoolean("cortex_key",false),foreground&&hasWindowFocus(),page==ASSISTANT,cortexBlocked())){
+            voiceKeyDown=false;return super.dispatchKeyEvent(event);
+        }
+        if(event.getAction()==android.view.KeyEvent.ACTION_DOWN){
+            if(event.getRepeatCount()==0){voiceKeyDown=true;voiceKeyCode=key;}
+            return voiceKeyDown||super.dispatchKeyEvent(event);
+        }
+        if(event.getAction()==android.view.KeyEvent.ACTION_UP){
+            boolean accepted=voiceKeyDown&&voiceKeyCode==key&&!event.isCanceled();voiceKeyDown=false;
+            if(accepted){activateCortex();return true;}
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     private String tr(String key){return LauncherStrings.get(key,turkish);}
@@ -203,25 +365,27 @@ public class LauncherActivity extends Activity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,height);
         lp.setMargins(0,dp(4),0,dp(4));col.addView(v,lp);
     }
-    private void navigate(int next){if(page==PREVIEW||page==SCENARIO){stopScenario();demo.clear();}page=next;if(next==SCENARIO){scenarioPosition=0;applyScenario();}if(next!=DRAWER)query="";lastInteraction=SystemClock.elapsedRealtime();render();}
+    private void navigate(int next){if(next!=ASSISTANT){cortexArmed=false;cortexState=CortexAudio.State.IDLE;}if(page==PREVIEW||page==SCENARIO){stopScenario();demo.clear();}page=next;if(next==SCENARIO){scenarioPosition=0;applyScenario();}if(next!=DRAWER)query="";lastInteraction=SystemClock.elapsedRealtime();render();}
     private void render(){
         turkish=LauncherStrings.turkish(prefs.getString("language","system"),Locale.getDefault());light=isLight();BG=light?0xffedf0f2:0xff101215;PANEL=light?0xfffafbfc:0xff1a1d21;TILE=light?0xffe4e9eb:0xff252a30;TEXT=light?0xff20282e:0xfff1f3f5;MUTED=light?0xff52616c:0xffacb6bf;ACCENT=light?0xff176b70:0xff8cd6d1;
         getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(light?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR:0);
-        studio=null;projectionStatus=homeProjection=homeSpeed=homeRpm=homeSpeedSource=homeRpmSource=null;readings.clear();provenance.clear();graphics.clear();scenarioStatus=null;scenarioPlay=null;oemStatus=oemDoorStatus=outsideValue=null;statusLine=liveCoverage=mediaTitle=mediaSubtitle=tripSummary=nowPlayingVolume=null;albumArt=null;lastMediaArt=null;mediaProgress=null;mediaPlay=mediaPrevious=mediaNext=null;
+        cortexTitle=cortexHint=homeCortex=cortexKeyCandidate=null;cortexStart=null;cortexWave=null;studio=null;projectionStatus=homeProjection=homeSpeed=homeRpm=homeSpeedSource=homeRpmSource=null;readings.clear();provenance.clear();graphics.clear();scenarioStatus=null;scenarioPlay=null;oemStatus=oemDoorStatus=outsideValue=null;statusLine=liveCoverage=mediaTitle=mediaSubtitle=tripSummary=nowPlayingVolume=null;albumArt=null;lastMediaArt=null;mediaProgress=null;mediaPlay=mediaPrevious=mediaNext=null;
         int margin=split()?4:10;root=column(margin);root.setBackgroundColor(BG);root.setFocusableInTouchMode(true);
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,insets)->{
             v.setPadding(dp(margin)+insets.getSystemWindowInsetLeft(),dp(margin)+insets.getSystemWindowInsetTop(),
                     dp(margin)+insets.getSystemWindowInsetRight(),dp(margin)+insets.getSystemWindowInsetBottom());return insets;
         });
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);
-        String[] titles={"","Applications","Launcher settings","Vehicle data","GPS journeys","PARKED DEMO — NOT LIVE","Local assistant","Screen saver","PARKED SCENARIO — NOT LIVE","Media","Navigation","Vehicle Trip A / B"};
+        String[] titles={"","Applications","Launcher settings","Vehicle data","GPS journeys","PARKED DEMO — NOT LIVE","Cortex","Screen saver","PARKED SCENARIO — NOT LIVE","Media","Navigation","Vehicle Trip A / B"};
         if(page==HOME){
             // The dashboard is a workspace, not a splash screen. Branding belongs in Settings.
             bar.setMinimumHeight(dp(32));bar.setPadding(dp(9),0,dp(9),0);
             homeProjection=text("",13,TEXT,false);singleLine(homeProjection);
             bar.addView(homeProjection,new LinearLayout.LayoutParams(0,-2,1));
             if(projection.installed())homeProjection.setOnClickListener(v->{if(!projection.open())toast("App unavailable");});
+            homeCortex=text("",11,MUTED,false);singleLine(homeCortex);homeCortex.setPadding(dp(4),0,dp(4),0);
+            homeCortex.setOnClickListener(v->activateCortex());bar.addView(homeCortex);
             outsideValue=text("— °C",14,TEXT,false);outsideValue.setContentDescription(tr("Outside"));
             outsideValue.setPadding(dp(6),0,dp(14),0);bar.addView(outsideValue);
             statusLine=text("",12,MUTED,false);bar.addView(statusLine);
@@ -247,8 +411,9 @@ public class LauncherActivity extends Activity {
         else if(page==MEDIA)addFull(body,renderMedia(),-2);
         else if(page==NAVIGATION)addFull(body,renderNavigation(),-2);
         else if(page==OEM_TRIPS)renderOemTrips(body);
+        else if(page==ASSISTANT)renderCortex(body);
         else addFull(body,text(" ",18,TEXT,false),-2);
-        if(page==HOME){
+        if(page==HOME||page==ASSISTANT){
             root.addView(hairline(),new LinearLayout.LayoutParams(-1,1));
             LinearLayout dock=new LinearLayout(this);
             addWeighted(dock,dockButton("Apps","apps",v->navigate(DRAWER)),-2);
@@ -256,7 +421,7 @@ public class LauncherActivity extends Activity {
             addWeighted(dock,dockButton("Media","media",v->navigate(MEDIA)),-2);
             addWeighted(dock,dockButton("Radio","radio",v->openSlot(4)),-2);
             addWeighted(dock,dockButton("Camera","camera",v->openSlot(5)),-2);
-            addWeighted(dock,dockButton("Assistant","assistant",v->navigate(ASSISTANT)),-2);
+            addWeighted(dock,dockButton("Assistant","assistant",v->{if(page==ASSISTANT)navigate(HOME);else activateCortex();}),-2);
             addWeighted(dock,dockButton("Inspector","inspector",v->openInspector()),-2);
             addWeighted(dock,dockButton("Settings","settings",v->navigate(CONFIG)),-2);
             if(widthDp()<560){HorizontalScrollView hs=new HorizontalScrollView(this);hs.setFillViewport(false);for(int i=0;i<dock.getChildCount();i++){View child=dock.getChildAt(i);child.setLayoutParams(new LinearLayout.LayoutParams(dp(92),-2));}hs.addView(dock);root.addView(hs,new LinearLayout.LayoutParams(-1,-2));}
@@ -605,6 +770,7 @@ public class LauncherActivity extends Activity {
             addFull(body,button(tr(SLOTS[i])+" · "+(a==null?tr("Choose app"):a.label),v->chooseFavorite(index)),-2);
         }
         addFull(body,button("Default home app",v->openSettings(Settings.ACTION_HOME_SETTINGS)),-2);
+        renderCortexSettings(body);
         addFull(body,button("Android settings",v->openSettings(Settings.ACTION_SETTINGS)),-2);
         TextView hint=text("Choose or restore the factory home app in Android settings. Test only while parked.",14,MUTED,false);addFull(body,hint,-2);
     }
@@ -688,6 +854,11 @@ public class LauncherActivity extends Activity {
         if(projectionStatus!=null)updateText(projectionStatus,projectionDetail(now));
         if(tripSummary!=null)updateText(tripSummary,trip==null?tr("Not recording"):formatTrip(trip));
         if(mediaTitle!=null)refreshMedia();
+        if(cortexKeyCandidate!=null){
+            String candidate=oem.keyCandidate(now);
+            updateText(cortexKeyCandidate,tr("Last OEM key event (type / code / long press)")+": "+(candidate==null?"—":candidate));
+        }
+        reconcileCortex();
     }
     @SuppressLint("MissingPermission")
     private String connectionStatus(){
@@ -714,6 +885,8 @@ public class LauncherActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants){
         super.onRequestPermissionsResult(code,permissions,grants);
+        if(code==CORTEX_PERMISSION){cortexPermissionPending=false;cortexArmed=page==ASSISTANT&&microphoneGranted();
+            if(ready){render();reconcileCortex();}return;}
         if(code==LOCATION_PERMISSION){if(gpsGranted()){prefs.edit().putBoolean("gps",true).apply();startGps();}else toast("Precise location not granted; GPS speed unavailable");}
         if(ready)render();
     }
@@ -902,6 +1075,7 @@ public class LauncherActivity extends Activity {
     private void saveWidget(){int previous=prefs.getInt("widget_id",-1);if(previous>=0&&previous!=pendingWidget)widgetHost.deleteAppWidgetId(previous);prefs.edit().putInt("widget_id",pendingWidget).apply();pendingWidget=-1;render();}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==CORTEX_MODEL){if(result==RESULT_OK&&data!=null&&data.getData()!=null)importCortexModel(data.getData());return;}
         if(request==TRIP_EXPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null)writeTrips(data.getData());return;}
         if(request!=WIDGET_PICK&&request!=WIDGET_CONFIG)return;
         if(result!=RESULT_OK||pendingWidget<0){discardPending();return;}
